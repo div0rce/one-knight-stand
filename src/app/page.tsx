@@ -1,7 +1,59 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { StageAction } from "@/components/stage/StageAction";
+import { StageCard } from "@/components/stage/StageCard";
+import { StageShell } from "@/components/stage/StageShell";
+import { StageStatement } from "@/components/stage/StageStatement";
+import { TrustFooter } from "@/components/stage/TrustFooter";
 import { SURVEY_VERSION } from "@/lib/survey-contract";
+
+type CountdownGateProps = {
+  targetMs: number;
+  serverNowMs: number;
+};
+
+function CountdownSkeleton() {
+  return (
+    <div className="mt-8 w-full max-w-3xl rounded-2xl border border-white/10 bg-[var(--black-soft)]/70 p-5">
+      <p className="meta mb-5 text-center">RELEASE COUNTDOWN</p>
+      <div className="grid grid-cols-5 gap-2 text-center sm:gap-4">
+        {["DAYS", "HOURS", "MINUTES", "SECONDS", "MS"].map((label) => (
+          <div key={label}>
+            <p className="headline text-3xl sm:text-4xl">--</p>
+            <p className="meta mt-1 text-[10px] sm:text-xs">{label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const StageCountdown = dynamic(
+  () =>
+    import("@/components/stage/StageCountdown").then(
+      (module) => module.StageCountdown,
+    ),
+  {
+    ssr: false,
+    loading: () => <CountdownSkeleton />,
+  },
+);
+
+function CountdownGate({ targetMs, serverNowMs }: CountdownGateProps) {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return <CountdownSkeleton />;
+  }
+
+  return <StageCountdown targetMs={targetMs} serverNowMs={serverNowMs} />;
+}
 
 type Stage =
   | "LANDING"
@@ -24,6 +76,19 @@ type Phase =
 const RUTGERS_EMAIL_REGEX = /@(scarletmail\.)?rutgers\.edu$/;
 const RESEND_COOLDOWN_MS = 60_000;
 const OTP_TTL_MS = 10 * 60_000;
+const FALLBACK_INITIAL_REVEAL_AT = "2026-02-12T12:00:00-05:00";
+
+function parseBootInitialRevealAtMs() {
+  const rawRevealAt =
+    process.env.NEXT_PUBLIC_MATCH_INITIAL_REVEAL_AT ??
+    FALLBACK_INITIAL_REVEAL_AT;
+  const parsedRevealAt = Date.parse(rawRevealAt);
+  if (Number.isFinite(parsedRevealAt)) {
+    return parsedRevealAt;
+  }
+  return Date.parse(FALLBACK_INITIAL_REVEAL_AT);
+}
+
 const surveyQuestions = [
   {
     id: "values_healthiness",
@@ -418,6 +483,10 @@ export default function Home() {
     null,
   );
   const [serverPhase, setServerPhase] = useState<Phase | null>(null);
+  const [serverNowMs, setServerNowMs] = useState<number>(() => Date.now());
+  const [initialRevealAtMs, setInitialRevealAtMs] = useState<number>(
+    () => parseBootInitialRevealAtMs(),
+  );
   const [isSubmittingSurvey, setIsSubmittingSurvey] = useState(false);
   const [hasCompletedSurvey, setHasCompletedSurvey] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(false);
@@ -568,13 +637,6 @@ export default function Home() {
     gender.length > 0 && (interestWomen || interestMen);
   const currentQuestion = surveyQuestions[surveyIndex];
   const isSurveyFinishedUI = surveyIndex >= surveyQuestions.length;
-  const hideLanding =
-    stage === "SURVEY" ||
-    stage === "WAITING_INITIAL" ||
-    stage === "CONFIRMING" ||
-    stage === "WAITING_FINAL" ||
-    stage === "REVEALED_FINAL";
-
   const intakeClosed = serverPhase !== null && serverPhase !== "SURVEY";
   const showClosedIntakeNotice = intakeClosed && !hasCompletedSurvey;
 
@@ -603,6 +665,12 @@ export default function Home() {
         const data = await res.json();
         if (active && data?.phase) {
           setServerPhase(data.phase as Phase);
+          if (typeof data.serverNowMs === "number") {
+            setServerNowMs(data.serverNowMs);
+          }
+          if (typeof data.initialRevealAtMs === "number") {
+            setInitialRevealAtMs(data.initialRevealAtMs);
+          }
         }
       } catch {}
     };
@@ -761,251 +829,182 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0d10] text-[#e8edf2]">
+    <div className="min-h-screen bg-[var(--black-true)] text-[var(--white-primary)]">
       <div className="relative overflow-hidden">
+        <div className="event-hearts" />
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-40 left-1/2 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle_at_center,_rgba(76,99,120,0.35),_rgba(11,13,16,0))]" />
-          <div className="absolute bottom-0 right-0 h-[420px] w-[420px] rounded-full bg-[radial-gradient(circle_at_center,_rgba(189,124,66,0.25),_rgba(11,13,16,0))]" />
-          <div className="absolute inset-0 bg-[linear-gradient(135deg,_rgba(255,255,255,0.02)_0%,_rgba(255,255,255,0)_60%)]" />
+          <div className="event-wave absolute -top-44 left-1/2 h-[560px] w-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle_at_center,rgba(193,18,31,0.22),rgba(0,0,0,0))]" />
+          <div className="event-wave absolute bottom-0 right-0 h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle_at_center,rgba(122,12,20,0.24),rgba(0,0,0,0))]" />
         </div>
 
-        {!hideLanding && (
-          <main className="relative z-10 flex min-h-screen flex-col items-center justify-center px-6 py-16">
-            <div className="max-w-2xl text-center">
-              <p className="mb-6 text-xs uppercase tracking-[0.4em] text-[#8fa2b2]">
-                Rutgers-only
-              </p>
-              <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
-                One run. Real people. Zero spam.
-              </h1>
-              <p className="mt-4 text-base text-[#b7c2cc] sm:text-lg">
-                A Rutgers-only matching night with a deterministic, no-drama sign
-                in.
-              </p>
-              <div className="mt-8 flex flex-col items-center gap-4">
-                <button
-                  className="group inline-flex items-center justify-center rounded-full bg-[#f5b55f] px-6 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#1b1a17] transition hover:translate-y-[-1px] hover:bg-[#ffbf6b]"
-                  onClick={() => setStage("AUTH_EMAIL")}
-                >
-                  Sign in with ScarletMail
-                </button>
-                <div className="flex flex-col items-center gap-2 text-xs text-[#8fa2b2]">
-                  <span>Rutgers-only access</span>
-                  <span>Single run, private, no browsing</span>
-                  <span>OTP only. No magic links.</span>
-                </div>
-              </div>
-            </div>
-          </main>
+        {stage === "LANDING" && (
+          <StageShell>
+            <StageStatement
+              eyebrow="RUTGERS-ONLY"
+              title="FIRST MATCH RELEASE"
+              subtitle="ACCESS RESTRICTED TO SCARLETMAIL."
+            />
+            <CountdownGate
+              targetMs={initialRevealAtMs}
+              serverNowMs={serverNowMs}
+            />
+            <StageAction label="REQUEST ACCESS CODE" onClick={() => setStage("AUTH_EMAIL")} />
+            <TrustFooter />
+          </StageShell>
         )}
 
-        {(stage === "AUTH_EMAIL" ||
-          stage === "AUTH_CODE" ||
-          stage === "IDENTITY") && (
-          <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/70 px-4">
-            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#11161c] p-6 shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
-              {stage === "AUTH_EMAIL" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white">
-                      Sign in
-                    </h2>
-                    <p className="mt-1 text-sm text-[#8fa2b2]">
-                      Rutgers-only access. We will never show a failure here.
-                    </p>
-                  </div>
-                  <label className="block text-sm text-[#b7c2cc]">
-                    ScarletMail
-                    <input
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      placeholder="netid@scarletmail.rutgers.edu"
-                      className={`mt-2 w-full rounded-lg border bg-[#0b0f14] px-4 py-3 text-sm text-white outline-none transition ${
-                        showEmailWarning
-                          ? "border-[#ff6a6a]"
-                          : "border-white/10 focus:border-[#f5b55f]"
+        {stage === "AUTH_EMAIL" && (
+          <StageShell>
+            <StageStatement
+              eyebrow="ACCESS RESTRICTED"
+              title="SCARLETMAIL VERIFICATION"
+              subtitle="REQUEST A SINGLE-USE CODE."
+            />
+            <StageCard>
+              <label className="instruction block">
+                SCARLETMAIL
+                <input
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="netid@scarletmail.rutgers.edu"
+                  className={`mt-3 w-full rounded-lg border bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)] outline-none transition ${
+                    showEmailWarning
+                      ? "border-[var(--scarlet-primary)]"
+                      : "border-white/10 focus:border-[var(--scarlet-primary)]"
+                  }`}
+                />
+              </label>
+              {showEmailWarning ? (
+                <p className="instruction mt-3 text-[var(--scarlet-primary)]">
+                  USE A VALID SCARLETMAIL ADDRESS.
+                </p>
+              ) : null}
+            </StageCard>
+            <StageAction
+              label={sendState === "sending" ? "REQUESTING CODE" : "REQUEST ACCESS CODE"}
+              onClick={triggerSendCode}
+            />
+          </StageShell>
+        )}
+
+        {stage === "AUTH_CODE" && (
+          <StageShell>
+            <StageStatement
+              eyebrow="CODE VERIFICATION"
+              title="CONFIRM ACCESS"
+              subtitle="ENTER THE SIX-DIGIT CODE."
+            />
+            <StageCard>
+              <input
+                value={code}
+                onChange={(event) =>
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+                inputMode="numeric"
+                placeholder="------"
+                className="w-full rounded-lg border border-white/10 bg-black/40 px-4 py-4 text-center font-mono text-xl tracking-[0.6em] text-[var(--white-primary)] outline-none focus:border-[var(--scarlet-primary)]"
+              />
+              {verifyError ? (
+                <p className="instruction mt-3 text-[var(--scarlet-primary)]">
+                  {verifyError}
+                </p>
+              ) : null}
+              <div className="mt-4 flex items-center justify-between text-xs">
+                <span className="meta">
+                  EXPIRES {expiresRemaining > 0 ? formatCountdown(expiresRemaining) : "0:00"}
+                </span>
+                <button
+                  type="button"
+                  className="instruction underline underline-offset-4 disabled:opacity-50"
+                  onClick={triggerSendCode}
+                  disabled={!canResend}
+                >
+                  {canResend ? "REQUEST NEW CODE" : `WAIT ${formatCountdown(resendRemaining)}`}
+                </button>
+              </div>
+            </StageCard>
+            <StageAction
+              label={verifyState === "verifying" ? "VERIFYING" : "CONFIRM ACCESS"}
+              onClick={handleVerify}
+            />
+          </StageShell>
+        )}
+
+        {stage === "IDENTITY" && (
+          <StageShell>
+            <StageStatement
+              eyebrow="INTAKE"
+              title="IDENTITY LOCK"
+              subtitle="DECLARE GENDER AND MATCH INTENT."
+            />
+            <StageCard>
+              <p className="meta mb-3">I AM</p>
+              <div className="grid grid-cols-2 gap-3">
+                {["Woman", "Man"].map((label) => {
+                  const value = label.toLowerCase();
+                  const active = gender === value;
+                  return (
+                    <button
+                      key={label}
+                      onClick={() => setGender(value)}
+                      className={`rounded-lg border px-4 py-3 text-sm font-semibold uppercase tracking-[0.2em] transition ${
+                        active
+                          ? "border-[var(--scarlet-primary)] text-[var(--scarlet-primary)]"
+                          : "border-white/10 text-[var(--white-primary)] hover:border-white/30"
                       }`}
-                    />
-                  </label>
-                  {showEmailWarning && (
-                    <p className="text-xs text-[#ff9a9a]">
-                      Use your Rutgers ScarletMail address.
-                    </p>
-                  )}
-                  <button
-                    onClick={triggerSendCode}
-                    className="w-full rounded-lg bg-[#f5b55f] py-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#1b1a17] transition hover:bg-[#ffbf6b]"
-                  >
-                    {sendState === "sending" ? "Sending..." : "Send code"}
-                  </button>
-                  <p className="text-xs text-[#8fa2b2]">
-                    By continuing, you agree to receive a single-use code.
-                  </p>
-                </div>
-              )}
-
-              {stage === "AUTH_CODE" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white">
-                      Enter your code
-                    </h2>
-                    <p className="mt-2 text-sm text-[#8fa2b2]">
-                      If this is a valid Rutgers email, a code has been sent.
-                    </p>
-                    <p className="mt-1 text-xs text-[#b7c2cc]">
-                      {normalizedEmail || "your ScarletMail inbox"}
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <input
-                      value={code}
-                      onChange={(event) =>
-                        setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
-                      }
-                      inputMode="numeric"
-                      placeholder="------"
-                      className="w-full rounded-lg border border-white/10 bg-[#0b0f14] px-4 py-4 text-center font-mono text-xl tracking-[0.6em] text-white outline-none focus:border-[#f5b55f]"
-                    />
-                    {verifyError && (
-                      <p className="text-xs text-[#ff9a9a]">{verifyError}</p>
-                    )}
-                    <button
-                      onClick={handleVerify}
-                      className="w-full rounded-lg bg-white/10 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-white/20"
                     >
-                      {verifyState === "verifying" ? "Verifying..." : "Verify"}
+                      {label}
                     </button>
-                  </div>
+                  );
+                })}
+              </div>
 
-                  <div className="flex items-center justify-between text-xs text-[#8fa2b2]">
-                    <span>
-                      Expires in{" "}
-                      {expiresRemaining > 0
-                        ? formatCountdown(expiresRemaining)
-                        : "0:00"}
-                    </span>
-                    <button
-                      className="text-xs text-[#f5b55f] disabled:text-[#546070]"
-                      onClick={triggerSendCode}
-                      disabled={!canResend}
-                    >
-                      {canResend
-                        ? "Resend code"
-                        : `Resend in ${formatCountdown(resendRemaining)}`}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {stage === "IDENTITY" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-white">
-                      About you
-                    </h2>
-                    <p className="mt-1 text-sm text-[#8fa2b2]">
-                      Keep it simple. This shapes the match flow.
-                    </p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-                        I am
-                      </p>
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        {["Woman", "Man"].map((label) => {
-                          const value = label.toLowerCase();
-                          const active = gender === value;
-                          return (
-                            <button
-                              key={label}
-                              onClick={() => setGender(value)}
-                              className={`rounded-lg border px-4 py-3 text-sm font-semibold uppercase tracking-[0.2em] transition ${
-                                active
-                                  ? "border-[#f5b55f] bg-[#1b1a17] text-[#f5b55f]"
-                                  : "border-white/10 bg-transparent text-white hover:border-white/30"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-                        Interested in
-                      </p>
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-[#0b0f14] px-4 py-3 text-sm text-white">
-                          <input
-                            type="checkbox"
-                            checked={interestWomen}
-                            onChange={(event) =>
-                              setInterestWomen(event.target.checked)
-                            }
-                            className="h-4 w-4 accent-[#f5b55f]"
-                          />
-                          Women
-                        </label>
-                        <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-[#0b0f14] px-4 py-3 text-sm text-white">
-                          <input
-                            type="checkbox"
-                            checked={interestMen}
-                            onChange={(event) =>
-                              setInterestMen(event.target.checked)
-                            }
-                            className="h-4 w-4 accent-[#f5b55f]"
-                          />
-                          Men
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setStage("SURVEY")}
-                    disabled={!canContinueIdentity}
-                    className="w-full rounded-lg bg-[#f5b55f] py-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#1b1a17] transition disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#8fa2b2]"
-                  >
-                    Continue
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+              <p className="meta mb-3 mt-6">I MATCH WITH</p>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={interestWomen}
+                    onChange={(event) => setInterestWomen(event.target.checked)}
+                    className="h-4 w-4 accent-[var(--scarlet-primary)]"
+                  />
+                  WOMEN
+                </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={interestMen}
+                    onChange={(event) => setInterestMen(event.target.checked)}
+                    className="h-4 w-4 accent-[var(--scarlet-primary)]"
+                  />
+                  MEN
+                </label>
+              </div>
+            </StageCard>
+            <StageAction
+              label="CONTINUE"
+              onClick={() => setStage("SURVEY")}
+              disabled={!canContinueIdentity}
+            />
+          </StageShell>
         )}
 
         {stage === "SURVEY" && (
-          <section className="relative z-10 mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-              Survey
-            </p>
-            <p className="mt-2 text-sm text-[#b7c2cc]">
-              We will keep it short. Answer honestly.
-            </p>
-            <div className="mt-8 w-full rounded-2xl border border-white/10 bg-[#11161c] p-6 text-left">
+          <StageShell>
+            <StageStatement
+              eyebrow="SURVEY"
+              title="MATCH SIGNALS"
+              subtitle="SUBMIT DIRECT RESPONSES."
+            />
+            <StageCard>
               {isSurveyFinishedUI ? (
-                <div className="text-center">
-                  <p className="text-sm text-[#8fa2b2]">
-                    Done. Thanks for answering.
-                  </p>
-                  <p className="mt-2 text-xs text-[#546070]">
-                    We will use this to personalize your match.
-                  </p>
-                </div>
+                <p className="instruction text-center">RESPONSES LOCKED.</p>
               ) : (
                 <>
                   <div className="mb-4 flex items-center justify-between">
                     <button
                       type="button"
-                      aria-label="Back"
-                      title="Back"
-                      className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-white transition hover:border-white/40"
+                      className="instruction underline underline-offset-4"
                       onClick={() => {
                         if (surveyIndex === 0) {
                           setStage("IDENTITY");
@@ -1014,29 +1013,13 @@ export default function Home() {
                         setSurveyIndex((prev) => Math.max(0, prev - 1));
                       }}
                     >
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="h-4 w-4"
-                        aria-hidden="true"
-                      >
-                        <path d="M15 18l-6-6 6-6" />
-                      </svg>
-                      <span className="text-xs uppercase tracking-[0.2em] text-[#e8edf2]">
-                        Back
-                      </span>
+                      BACK
                     </button>
-                    <span className="text-xs tracking-[0.2em] text-[#546070]">
-                      {surveyIndex + 1} / {surveyQuestions.length}
+                    <span className="meta">
+                      {surveyIndex + 1}/{surveyQuestions.length}
                     </span>
                   </div>
-                  <p className="text-sm text-[#8fa2b2]">
-                    {currentQuestion.prompt}
-                  </p>
+                  <p className="instruction">{currentQuestion.prompt}</p>
                   <div className="mt-4 grid gap-3">
                     {currentQuestion.options.map((option) => {
                       const active = selectedOption === option;
@@ -1044,10 +1027,10 @@ export default function Home() {
                         <button
                           key={option}
                           onClick={() => setSelectedOption(option)}
-                          className={`w-full rounded-lg border px-4 py-3 text-sm text-white transition ${
+                          className={`w-full rounded-lg border px-4 py-3 text-sm transition ${
                             active
-                              ? "border-[#f5b55f] bg-[#1b1a17]"
-                              : "border-white/10 hover:border-[#f5b55f]"
+                              ? "border-[var(--scarlet-primary)] text-[var(--scarlet-primary)]"
+                              : "border-white/10 text-[var(--white-primary)] hover:border-white/30"
                           }`}
                         >
                           {option}
@@ -1055,185 +1038,142 @@ export default function Home() {
                       );
                     })}
                   </div>
-                  <div className="mt-6 flex flex-col gap-3">
-                    <button
-                      className="w-full rounded-lg bg-[#f5b55f] py-3 text-sm font-semibold uppercase tracking-[0.2em] text-[#1b1a17] transition disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#8fa2b2]"
-                      disabled={!selectedOption || isSubmittingSurvey}
-                      onClick={() => {
-                        if (isSubmittingSurvey) return;
-                        if (!selectedOption) return;
-                        const isLast =
-                          surveyIndex >= surveyQuestions.length - 1;
-                        if (isLast) {
-                          void handleSurveySubmit();
-                          return;
-                        }
-                        setSurveyAnswers((prev) => ({
-                          ...prev,
-                          [currentQuestion.id]: selectedOption,
-                        }));
-                        setSurveyIndex((prev) => prev + 1);
-                        setSelectedOption(null);
-                      }}
-                    >
-                      {surveyIndex >= surveyQuestions.length - 1
-                        ? "Finish"
-                        : "Next"}
-                    </button>
-                    {surveySubmitError && (
-                      <p className="text-xs text-[#ff9a9a]">
-                        {surveySubmitError}
-                      </p>
-                    )}
-                  </div>
+                  {surveySubmitError ? (
+                    <p className="instruction mt-4 text-[var(--scarlet-primary)]">
+                      {surveySubmitError}
+                    </p>
+                  ) : null}
                 </>
               )}
-            </div>
-          </section>
+            </StageCard>
+            <StageAction
+              label={
+                isSubmittingSurvey
+                  ? "SUBMITTING"
+                  : surveyIndex >= surveyQuestions.length - 1
+                    ? "SUBMIT RESPONSES"
+                    : "CONTINUE"
+              }
+              disabled={!selectedOption || isSubmittingSurvey}
+              onClick={() => {
+                if (isSubmittingSurvey) return;
+                if (!selectedOption) return;
+                const isLast = surveyIndex >= surveyQuestions.length - 1;
+                if (isLast) {
+                  void handleSurveySubmit();
+                  return;
+                }
+                setSurveyAnswers((prev) => ({
+                  ...prev,
+                  [currentQuestion.id]: selectedOption,
+                }));
+                setSurveyIndex((prev) => prev + 1);
+                setSelectedOption(null);
+              }}
+            />
+          </StageShell>
         )}
 
         {stage === "WAITING_INITIAL" && (
-          <section className="relative z-10 mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-              Status
-            </p>
-            {showClosedIntakeNotice && (
-              <div className="mt-4 space-y-2 rounded-2xl border border-white/10 bg-[#11161c] px-6 py-4 text-left">
-                <p className="text-sm font-semibold text-white">
-                  Intake is closed.
+          <StageShell>
+            <StageStatement
+              eyebrow="STATUS"
+              title="INITIAL MATCH IN PROGRESS"
+              subtitle="RESULTS RELEASE ON FIRST MATCH CLOCK."
+            />
+            <StageCard>
+              {showClosedIntakeNotice ? (
+                <p className="instruction text-[var(--scarlet-primary)]">
+                  INTAKE CLOSED FOR CURRENT RUN.
                 </p>
-                <p className="text-xs text-[#8fa2b2]">
-                  This round has already moved into matching.
+              ) : (
+                <p className="instruction">
+                  MATCH ENGINE IS PROCESSING VERIFIED RESPONSES.
                 </p>
-                <p className="text-xs text-[#8fa2b2]">
-                  You’ll be able to participate in the next run.
-                </p>
-              </div>
-            )}
-            {serverPhase === "SURVEY" && hasCompletedSurvey && (
-              <button
-                className="mt-4 w-full max-w-sm rounded-lg border border-white/10 px-4 py-3 text-xs uppercase tracking-[0.2em] text-white transition hover:border-white/40"
-                onClick={() => {
-                  setSurveyIndex(0);
-                  setStage("SURVEY");
-                }}
-              >
-                Edit responses
-              </button>
-            )}
-            <h2 className="mt-4 text-3xl font-semibold text-white">
-              Matching in progress.
-            </h2>
-            <p className="mt-4 text-sm text-[#b7c2cc]">
-              Your initial match unlocks Feb 12.
-            </p>
-            <p className="mt-2 text-sm text-[#b7c2cc]">
-              You’ll have time to confirm before final matching on Feb 14.
-            </p>
-          </section>
+              )}
+              {serverPhase === "SURVEY" && hasCompletedSurvey ? (
+                <button
+                  type="button"
+                  className="instruction mt-4 underline underline-offset-4"
+                  onClick={() => {
+                    setSurveyIndex(0);
+                    setStage("SURVEY");
+                  }}
+                >
+                  EDIT RESPONSES
+                </button>
+              ) : null}
+            </StageCard>
+          </StageShell>
         )}
 
         {stage === "CONFIRMING" && (
-          <section className="relative z-10 mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-              Initial Match
-            </p>
-            <h2 className="mt-4 text-3xl font-semibold text-white">
-              Your initial match is revealed.
-            </h2>
-            <p className="mt-3 text-sm text-[#b7c2cc]">
-              Confirm if you want to continue toward a final match.
-            </p>
-            <p className="mt-2 text-xs text-[#8fa2b2]">
-              Confirmed intent authorizes inclusion in final matching; it does
-              not guarantee a final match.
-            </p>
-            <button
+          <StageShell>
+            <StageStatement
+              eyebrow="INITIAL RELEASED"
+              title="CONFIRM INTENT"
+              subtitle="CONFIRMATION AUTHORIZES INCLUSION. CONFIRMATION DOES NOT GUARANTEE PAIRING."
+            />
+            <StageAction
+              label={isConfirmed ? "INTENT CONFIRMED" : isConfirming ? "CONFIRMING" : "CONFIRM INTENT"}
               disabled={isConfirmed || isConfirming}
-              aria-disabled={isConfirmed || isConfirming}
               onClick={handleConfirmInterest}
-              className={`mt-8 w-full max-w-sm rounded-lg border border-white/10 px-4 py-3 text-sm font-semibold uppercase tracking-[0.2em] text-white transition ${
-                isConfirmed || isConfirming
-                  ? "cursor-not-allowed opacity-70"
-                  : "hover:border-[#f5b55f]"
-              }`}
-            >
-              {isConfirmed
-                ? "Confirmed"
-                : isConfirming
-                  ? "Confirming..."
-                  : "Confirm Interest"}
-            </button>
-            {confirmError && (
-              <p className="mt-3 text-xs text-[#ff9a9a]">{confirmError}</p>
-            )}
-          </section>
+            />
+            {confirmError ? (
+              <p className="instruction mt-4 text-[var(--scarlet-primary)]">
+                {confirmError}
+              </p>
+            ) : null}
+          </StageShell>
         )}
 
         {stage === "WAITING_FINAL" && (
-          <section className="relative z-10 mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-              Status
-            </p>
-            <h2 className="mt-4 text-3xl font-semibold text-white">
-              Final matching in progress.
-            </h2>
-            <p className="mt-3 text-sm text-[#b7c2cc]">
-              We are finalizing mutually confirmed pairs.
-            </p>
-          </section>
+          <StageShell>
+            <StageStatement
+              eyebrow="STATUS"
+              title="FINAL MATCH IN PROGRESS"
+              subtitle="MUTUAL CONFIRMATIONS ARE LOCKING."
+            />
+          </StageShell>
         )}
 
         {stage === "REVEALED_FINAL" && (
-          <section className="relative z-10 mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-6 py-20 text-center">
-            <p className="text-xs uppercase tracking-[0.3em] text-[#8fa2b2]">
-              Final Match
-            </p>
+          <StageShell>
             {revealLoading ? (
-              <>
-                <h2 className="mt-4 text-3xl font-semibold text-white">
-                  Final result loading.
-                </h2>
-                <p className="mt-3 text-sm text-[#b7c2cc]">
-                  Fetching your final match now.
-                </p>
-              </>
+              <StageStatement
+                eyebrow="RESULTS"
+                title="RESULTS RELEASE IN PROGRESS"
+                subtitle="FINAL RECORD LOADING."
+              />
             ) : revealError ? (
-              <>
-                <h2 className="mt-4 text-3xl font-semibold text-white">
-                  Final result unavailable.
-                </h2>
-                <p className="mt-3 text-sm text-[#ff9a9a]">{revealError}</p>
-              </>
+              <StageStatement
+                eyebrow="RESULTS"
+                title="RESULTS UNAVAILABLE"
+                subtitle={revealError}
+              />
             ) : revealMatchedEmail ? (
               <>
-                <h2 className="mt-4 text-3xl font-semibold text-white">
-                  Your final match is revealed.
-                </h2>
-                <p className="mt-3 text-sm text-[#b7c2cc]">
-                  {revealMatchedEmail}
-                </p>
+                <StageStatement
+                  eyebrow="RESULTS RELEASED"
+                  title="FINAL MATCH CONFIRMED"
+                  subtitle="DIRECT CONTACT RELEASED."
+                />
+                <p className="emphasis mt-8">{revealMatchedEmail}</p>
               </>
             ) : revealEligible === false ? (
-              <>
-                <h2 className="mt-4 text-3xl font-semibold text-white">
-                  Final matching complete.
-                </h2>
-                <p className="mt-3 text-sm text-[#b7c2cc]">
-                  You were not included in this final run.
-                </p>
-              </>
+              <StageStatement
+                eyebrow="RESULTS RELEASED"
+                title="NO ELIGIBLE ENTRY"
+                subtitle="YOU WERE NOT INCLUDED IN THE FINAL RUN."
+              />
             ) : (
-              <>
-                <h2 className="mt-4 text-3xl font-semibold text-white">
-                  Final matching complete.
-                </h2>
-                <p className="mt-3 text-sm text-[#b7c2cc]">
-                  No mutual final match was found for this run.
-                </p>
-              </>
+              <StageStatement
+                eyebrow="RESULTS RELEASED"
+                title="NO MUTUAL MATCH"
+                subtitle="NO FINAL PAIR WAS MATERIALIZED."
+              />
             )}
-          </section>
+          </StageShell>
         )}
       </div>
     </div>

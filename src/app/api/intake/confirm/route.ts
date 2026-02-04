@@ -3,6 +3,9 @@ import { confirmIntentForEmail } from "@/lib/confirm-intent";
 import type { ConfirmIntentFailureReason } from "@/lib/confirm-intent";
 import { readSessionCookie } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 function toHttpError(reason: ConfirmIntentFailureReason) {
   switch (reason) {
     case "WRONG_PHASE":

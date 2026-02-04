@@ -4,6 +4,9 @@ import { db } from "@/lib/db";
 import { intake } from "@/lib/schema";
 import { readSessionCookie } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 export async function GET(request: NextRequest) {
   const session = readSessionCookie(request);
   if (!session) {

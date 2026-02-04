@@ -5,6 +5,9 @@ import { readSessionCookie } from "@/lib/session";
 import { getPhaseOrThrow } from "@/lib/schedule";
 import { SURVEY_REQUIRED_ID_SET, SURVEY_VERSION } from "@/lib/survey-contract";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 type IntakePayload = {
   gender: "man" | "woman";
   interests: { men: boolean; women: boolean };

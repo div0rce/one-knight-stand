@@ -3,6 +3,9 @@ import { confirmIntentForEmail } from "@/lib/confirm-intent";
 import type { ConfirmIntentFailureReason } from "@/lib/confirm-intent";
 import { readSessionCookie } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 // Compatibility route. Canonical endpoint is POST /api/intake/confirm.
 function toHttpError(reason: ConfirmIntentFailureReason) {
   switch (reason) {

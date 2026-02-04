@@ -13,6 +13,9 @@ import { RedisUnavailableError } from "@/lib/redis";
 import { getRequestIp } from "@/lib/request-ip";
 import { setSessionCookie } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const VERIFY_CODE_LIMIT = 5;
 const VERIFY_CODE_WINDOW_SECONDS = 10 * 60;
 

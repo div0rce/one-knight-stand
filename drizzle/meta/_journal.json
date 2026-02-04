@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1770146653392,
+      "tag": "0000_chief_rhino",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1770221385128,
+      "tag": "0001_charming_starhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1770225202969,
+      "tag": "0002_whole_ben_parker",
+      "breakpoints": true
+    }
+  ]
+}

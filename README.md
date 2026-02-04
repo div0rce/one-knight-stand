@@ -1,40 +1,112 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# One Knight Stand
 
-## Getting Started
+Deterministic, Rutgers-only matching system with OTP auth, phase-gated intake, auditable final match materialization, and run-scoped reveal.
 
-First, run the development server:
+This repo is engineered as an event system, not a social feed:
+- strict state transitions
+- explicit run IDs
+- idempotent admin operations
+- durable audit trail
+
+## System Snapshot
+
+- Framework: `Next.js 14` (App Router)
+- Data store: `SQLite` (`better-sqlite3`) via `drizzle-orm`
+- Ephemeral controls: `Redis` (OTP + rate limits)
+- Auth: OTP + signed session cookie
+- Matching: deterministic greedy algorithm with stable tie-breaks
+
+## Core Guarantees
+
+- OTP send endpoint is non-enumerable (`200 { ok: true }`) across valid/invalid emails.
+- OTP verification fails closed (`503`) when Redis is unavailable.
+- Survey payloads are contract-validated server-side (required IDs, no unknown IDs, version-pinned).
+- Confirmation is idempotent and phase-gated.
+- Final materialization is run-scoped, lock-protected, and auditable.
+- Reveal behavior is phase-gated and distinguishes run-missing vs run-incomplete.
+
+## Repo Layout
+
+- `src/app/api/*` - HTTP route handlers
+- `src/lib/*` - domain and infrastructure modules
+- `drizzle/*` - SQL migrations + snapshots
+- `docs/*` - architecture, API, operations, security, runbook
+
+## Quick Start
+
+### 1) Install
+
+```bash
+npm install
+```
+
+### 2) Configure env
+
+Create `.env.local` with all required values:
+
+```bash
+# DB / Redis
+DATABASE_URL=data/app.db
+REDIS_URL=redis://localhost:6379
+
+# Auth
+SESSION_SECRET=<32+ random bytes>
+OTP_SALT=<16+ random bytes>
+
+# Email
+GMAIL_USER=<gmail address>
+GMAIL_APP_PASSWORD=<gmail app password>
+
+# Schedule (ISO timestamps)
+MATCH_SURVEY_CLOSE_AT=<iso datetime>
+MATCH_INITIAL_REVEAL_AT=<iso datetime>
+MATCH_CONFIRM_CLOSE_AT=<iso datetime>
+MATCH_FINAL_REVEAL_AT=<iso datetime>
+
+# Matching
+MATCH_RUN_ID=<stable run id>
+MATCH_RESET_MIN_AGE_MS=60000
+
+# Optional legacy admin bridge
+MATCH_ADMIN_TOKEN=<optional legacy token>
+
+# Optional admin session freshness override
+ADMIN_SESSION_MAX_AGE_SECONDS=1800
+
+# Optional proxy trust override (for IP extraction)
+TRUST_PROXY=1
+```
+
+### 3) Apply migrations
+
+```bash
+npm run db:migrate
+```
+
+### 4) Start app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Quality Gates
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npx tsc --noEmit
+npm run lint
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Documentation Index
 
-## Learn More
+- Architecture: `docs/ARCHITECTURE.md`
+- API Reference: `docs/API.md`
+- Operations Runbook: `docs/OPERATIONS.md`
+- Security Model: `docs/SECURITY.md`
+- M3 Prod Gate: `docs/m3-prod-ready-gate.md`
+- GitHub About copy/template: `docs/GITHUB_ABOUT.md`
 
-To learn more about Next.js, take a look at the following resources:
+## Deployment Notes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+This system is production-ready for single-run operation when Redis + SQLite are correctly configured and the M3 gate is passed.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-## Operations
-
-- Milestone 3 prod-ready gate: `docs/m3-prod-ready-gate.md`
+Before declaring production ready, run the mandatory checklist in `docs/m3-prod-ready-gate.md`.

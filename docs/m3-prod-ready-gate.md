@@ -1,20 +1,18 @@
-# Milestone 3 Runbook Addendum (Prod-Ready Gate)
+# Milestone 3 Prod-Ready Gate
 
-This addendum is a hard gate. Do **not** call the system prod-ready until all mandatory checks pass.
+This checklist is a strict go/no-go gate. Do not declare production readiness until all mandatory checks pass.
 
-## Mandatory Gates
+## Mandatory Gate 1 — Session + DB Admin Path
 
-### 1) Admin path via session + DB (no legacy token)
+Goal: prove admin operations succeed without legacy token fallback.
 
-1. Seed an admin user in `admin_users`.
-2. Sign in as that admin through OTP/session flow.
+1. Seed active admin in `admin_users`.
+2. Login via OTP to establish session cookie.
 3. Call `POST /api/admin/match/materialize` **without** `x-admin-token`.
-4. Expect `200`.
-5. Verify audit row(s) in `audit_events` show:
-   - `event_type` in `ADMIN_MATERIALIZE_*`
-   - `metadata.authSource = "session"`
+4. Expect `200` success (`materialized:true` or `alreadyMaterialized:true`).
+5. Verify audit metadata includes `authSource:"session"`.
 
-Example DB check:
+SQL verification:
 
 ```sql
 SELECT event_type, metadata, created_at
@@ -24,48 +22,74 @@ ORDER BY created_at DESC
 LIMIT 10;
 ```
 
-### 2) Secrets hygiene verification
+## Mandatory Gate 2 — Secrets Hygiene
 
 Validate before smoke tests:
 
-- `SESSION_SECRET` is random and at least 32 bytes entropy.
-- `OTP_SALT` is random and at least 16 bytes entropy.
-- `GMAIL_APP_PASSWORD` is valid, and real delivery is tested (deliverability is the real failure mode).
+- `SESSION_SECRET` random, >= 32 bytes entropy
+- `OTP_SALT` random, >= 16 bytes entropy
+- `GMAIL_APP_PASSWORD` valid with real inbox delivery
 
-Recommended shell checks:
+Shell checks:
 
 ```bash
 test -n "$SESSION_SECRET"
 test -n "$OTP_SALT"
 test -n "$GMAIL_APP_PASSWORD"
-printf "%s" "$SESSION_SECRET" | wc -c   # must be >= 32
-printf "%s" "$OTP_SALT" | wc -c         # must be >= 16
+printf "%s" "$SESSION_SECRET" | wc -c   # >= 32
+printf "%s" "$OTP_SALT" | wc -c         # >= 16
 ```
 
-### 3) Phase / schedule sanity before functional smoke
+## Mandatory Gate 3 — Phase/Schedule Sanity First
 
-Before any feature smoke, verify current phase and schedule behavior:
+Verify current phase before any functional smoke:
 
 ```bash
 curl -s "$BASE/api/match/state"
 ```
 
-If schedule envs are wrong, stop and fix them first:
+If phase is wrong, stop and fix schedule env values:
 
 - `MATCH_SURVEY_CLOSE_AT`
 - `MATCH_INITIAL_REVEAL_AT`
 - `MATCH_CONFIRM_CLOSE_AT`
 - `MATCH_FINAL_REVEAL_AT`
 
----
+## Mandatory Gate 4 — Redis Outage Contract
 
-## Optional (Recommended) Release Evidence Bundle
+### send-code outage behavior
 
-Capture and store:
+1. Stop Redis.
+2. Call `POST /api/auth/send-code` with Rutgers email.
+3. Expect `200 {"ok":true}`.
+4. Assert no active OTP key exists in the correct namespace:
+
+```bash
+ENV_NS="${VERCEL_ENV:-${NODE_ENV:-dev}}"
+EMAIL_NORM="$(echo 'user@scarletmail.rutgers.edu' | tr '[:upper:]' '[:lower:]' | xargs)"
+redis-cli GET "oks:${ENV_NS}:otp:active:${EMAIL_NORM}"
+# Expect: (nil)
+```
+
+### verify-code outage behavior
+
+Call verify with any payload (state-independent):
+
+```bash
+curl -i -X POST "$BASE/api/auth/verify-code" \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"user@scarletmail.rutgers.edu","code":"000000"}'
+```
+
+Expect `503` prior to OTP lookup mutation.
+
+## Optional Release Evidence Bundle (Recommended)
+
+Store these artifacts for release traceability:
 
 1. `git rev-parse HEAD`
 2. `SELECT count(*) FROM audit_events;`
-3. `SELECT created_at, event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;`
+3. `SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;`
 4. `participantHash` from materialize response
 
 Example:
@@ -73,16 +97,15 @@ Example:
 ```bash
 git rev-parse HEAD
 sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT count(*) FROM audit_events;"
-sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT created_at, event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;"
+sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;"
 ```
 
----
+## Freeze Criteria
 
-## Updated Freeze Criteria
+All must pass:
 
-Do **not** declare prod-ready unless all pass:
-
-1. Session-based admin materialize succeeds (no token header).
-2. `authSource: "session"` appears in audit metadata for admin actions.
-3. Secret-strength checks pass.
-4. Phase sanity check passes before smoke execution.
+1. Session-admin materialize succeeds without token header.
+2. Admin audit events show `authSource:"session"`.
+3. Secret strength checks pass.
+4. Phase sanity validated pre-smoke.
+5. Redis outage contracts verified for send-code and verify-code.

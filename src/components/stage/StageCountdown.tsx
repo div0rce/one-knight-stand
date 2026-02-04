@@ -27,8 +27,10 @@ function padTwo(value: number) {
   return value.toString().padStart(2, "0");
 }
 
-function padThree(value: number) {
-  return value.toString().padStart(3, "0");
+function padMsTwo(value: number) {
+  return Math.floor(value / 10)
+    .toString()
+    .padStart(2, "0");
 }
 
 export function StageCountdown({ targetMs, serverNowMs }: StageCountdownProps) {
@@ -76,7 +78,7 @@ export function StageCountdown({ targetMs, serverNowMs }: StageCountdownProps) {
           <p className="meta mt-1 text-[10px] sm:text-xs">SECONDS</p>
         </div>
         <div>
-          <p className="headline text-3xl sm:text-4xl">{padThree(milliseconds)}</p>
+          <p className="headline text-3xl sm:text-4xl">{padMsTwo(milliseconds)}</p>
           <p className="meta mt-1 text-[10px] sm:text-xs">MS</p>
         </div>
       </div>

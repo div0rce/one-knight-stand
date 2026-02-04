@@ -36,14 +36,22 @@ function loadSchedule(): Schedule {
 
 const cachedSchedule: { value?: Schedule } = {};
 
-export function getPhaseOrThrow(now: number): Phase {
+function getScheduleOrThrow(): Schedule {
   if (!cachedSchedule.value) {
     cachedSchedule.value = loadSchedule();
   }
-  const schedule = cachedSchedule.value;
+  return cachedSchedule.value;
+}
+
+export function getPhaseOrThrow(now: number): Phase {
+  const schedule = getScheduleOrThrow();
   if (now < schedule.MATCH_SURVEY_CLOSE_AT) return "SURVEY";
   if (now < schedule.MATCH_INITIAL_REVEAL_AT) return "WAITING_INITIAL";
   if (now < schedule.MATCH_CONFIRM_CLOSE_AT) return "CONFIRMING";
   if (now < schedule.MATCH_FINAL_REVEAL_AT) return "WAITING_FINAL";
   return "REVEALED_FINAL";
+}
+
+export function getInitialRevealAtMsOrThrow() {
+  return getScheduleOrThrow().MATCH_INITIAL_REVEAL_AT;
 }

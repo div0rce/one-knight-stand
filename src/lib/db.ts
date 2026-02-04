@@ -1,22 +1,24 @@
-import fs from "fs";
-import path from "path";
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import * as schema from "./schema";
+import {
+  isRemoteLibsqlUrl,
+  requireAuthTokenIfRemote,
+  requireDatabaseUrl,
+} from "./db-url";
 
-const globalForDb = globalThis as unknown as {
-  db?: ReturnType<typeof drizzle>;
-};
+// PROD INVARIANT:
+// - All production reads/writes go through Turso (libsql)
+// - DATABASE_AUTH_TOKEN is mandatory
+// - No runtime fallback to file SQLite is permitted
+const url = requireDatabaseUrl();
+requireAuthTokenIfRemote(url);
+const isRemote = isRemoteLibsqlUrl(url);
 
-const databaseUrl = process.env.DATABASE_URL ?? "data/app.db";
-const databasePath = path.isAbsolute(databaseUrl)
-  ? databaseUrl
-  : path.join(process.cwd(), databaseUrl);
+const client = createClient(
+  isRemote
+    ? { url, authToken: process.env.DATABASE_AUTH_TOKEN }
+    : { url },
+);
 
-if (!fs.existsSync(path.dirname(databasePath))) {
-  fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-}
-
-const sqlite = new Database(databasePath);
-
-export const db = globalForDb.db ?? drizzle(sqlite);
-globalForDb.db = db;
+export const db = drizzle(client, { schema });

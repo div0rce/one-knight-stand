@@ -23,7 +23,7 @@ The system is optimized for correctness and operational recovery over feature br
 - `admin-auth.ts`: DB-authoritative admin principal resolution.
 
 4. **Persistence**
-- SQLite for durable state (`intake`, `match_runs`, `final_matches`, `admin_users`, `audit_events`).
+- Turso/libsql for durable state (`intake`, `match_runs`, `final_matches`, `admin_users`, `audit_events`).
 - Redis for ephemeral auth controls (active OTPs, per-issuance attempts, rate limits).
 
 ## Phase Model

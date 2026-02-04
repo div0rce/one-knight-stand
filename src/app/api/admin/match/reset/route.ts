@@ -157,10 +157,11 @@ export async function DELETE(request: NextRequest) {
   });
 
   try {
-    db.transaction((tx) => {
+    await db.transaction(async (tx) => {
       // Defensive cleanup: only safe because reset only proceeds when is_complete = false.
-      tx.delete(finalMatches).where(eq(finalMatches.runId, runId)).run();
-      tx.delete(matchRuns)
+      await tx.delete(finalMatches).where(eq(finalMatches.runId, runId)).run();
+      await tx
+        .delete(matchRuns)
         .where(and(eq(matchRuns.runId, runId), eq(matchRuns.isComplete, false)))
         .run();
     });

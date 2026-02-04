@@ -96,8 +96,10 @@ Example:
 
 ```bash
 git rev-parse HEAD
-sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT count(*) FROM audit_events;"
-sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;"
+turso db shell one-knight-stand <<'SQL'
+SELECT count(*) FROM audit_events;
+SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;
+SQL
 ```
 
 ## Freeze Criteria

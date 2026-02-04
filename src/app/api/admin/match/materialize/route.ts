@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
     .onConflictDoNothing()
     .run();
 
-  if (Number(lockResult.changes ?? 0) === 0) {
+  if (Number(lockResult.rowsAffected ?? 0) === 0) {
     const existing = await db
       .select({
         runId: matchRuns.runId,
@@ -219,7 +219,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const materialized = await db.transaction(async (tx) => {
-      const rows = tx
+      const rows = (await tx
         .select({
           email: intake.email,
           gender: intake.gender,
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
             eq(intake.surveyVersion, SURVEY_VERSION),
           ),
         )
-        .all() as IntakeParticipantRow[];
+        .all()) as IntakeParticipantRow[];
 
       const participants = rows.map((row) => {
         const participant = toParticipant(row);
@@ -267,10 +267,10 @@ export async function POST(request: NextRequest) {
       ]);
 
       if (pairRows.length > 0) {
-        tx.insert(finalMatches).values(pairRows).run();
+        await tx.insert(finalMatches).values(pairRows).run();
       }
 
-      const finalizeResult = tx
+      const finalizeResult = await tx
         .update(matchRuns)
         .set({
           isComplete: true,
@@ -283,7 +283,7 @@ export async function POST(request: NextRequest) {
         .where(and(eq(matchRuns.runId, runId), eq(matchRuns.isComplete, false)))
         .run();
 
-      if (Number(finalizeResult.changes ?? 0) !== 1) {
+      if (Number(finalizeResult.rowsAffected ?? 0) !== 1) {
         throw new Error("Failed to finalize match run");
       }
 

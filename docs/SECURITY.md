@@ -57,7 +57,7 @@ Otherwise uses `request.ip` best-effort.
 
 ## Known Constraints
 
-- SQLite is single-writer; horizontal write scaling is out-of-scope.
+- Turso/libsql operational limits and regional placement apply to latency/reliability.
 - Gmail deliverability can vary by account/reputation.
 - Legacy admin token path should be retired after session-admin rollout validation.
 

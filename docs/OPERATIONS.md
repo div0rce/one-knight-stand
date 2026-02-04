@@ -5,6 +5,7 @@
 Required variables:
 
 - `DATABASE_URL`
+- `DATABASE_AUTH_TOKEN`
 - `REDIS_URL`
 - `SESSION_SECRET`
 - `OTP_SALT`
@@ -30,14 +31,15 @@ Optional:
 npm install
 ```
 
-2. Apply migrations:
+2. Apply migrations (Turso):
 ```bash
 npm run db:migrate
 ```
 
-3. Verify tables:
+3. Verify tables in Turso:
 ```bash
-sqlite3 "${DATABASE_URL:-data/app.db}" ".tables"
+turso db shell one-knight-stand
+.tables
 ```
 
 4. Start app:
@@ -52,6 +54,12 @@ INSERT OR REPLACE INTO admin_users
   (email, role, is_active, added_by, added_at)
 VALUES
   ('admin@scarletmail.rutgers.edu', 'admin', 1, 'bootstrap', strftime('%s','now')*1000);
+```
+
+Run it inside:
+
+```bash
+turso db shell one-knight-stand
 ```
 
 ## Phase Sanity Check
@@ -93,8 +101,10 @@ Capture after pre-release validation:
 
 ```bash
 git rev-parse HEAD
-sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT count(*) FROM audit_events;"
-sqlite3 "${DATABASE_URL:-data/app.db}" "SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;"
+turso db shell one-knight-stand <<'SQL'
+SELECT count(*) FROM audit_events;
+SELECT created_at,event_type FROM audit_events ORDER BY created_at DESC LIMIT 20;
+SQL
 ```
 
 ## Hard Gate

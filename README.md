@@ -11,7 +11,7 @@ This repo is engineered as an event system, not a social feed:
 ## System Snapshot
 
 - Framework: `Next.js 14` (App Router)
-- Data store: `SQLite` (`better-sqlite3`) via `drizzle-orm`
+- Data store: `Turso (libsql)` via `@libsql/client` + `drizzle-orm/libsql`
 - Ephemeral controls: `Redis` (OTP + rate limits)
 - Auth: OTP + signed session cookie
 - Matching: deterministic greedy algorithm with stable tie-breaks
@@ -42,11 +42,12 @@ npm install
 
 ### 2) Configure env
 
-Create `.env.local` with all required values:
+Create `.env.local` (or Vercel env vars) with all required values:
 
 ```bash
 # DB / Redis
-DATABASE_URL=data/app.db
+DATABASE_URL=libsql://<your-db>.turso.io
+DATABASE_AUTH_TOKEN=<turso-token>
 REDIS_URL=redis://localhost:6379
 
 # Auth
@@ -77,7 +78,7 @@ ADMIN_SESSION_MAX_AGE_SECONDS=1800
 TRUST_PROXY=1
 ```
 
-### 3) Apply migrations
+### 3) Apply migrations (against Turso)
 
 ```bash
 npm run db:migrate
@@ -107,6 +108,6 @@ npm run lint
 
 ## Deployment Notes
 
-This system is production-ready for single-run operation when Redis + SQLite are correctly configured and the M3 gate is passed.
+This system is production-ready for single-run operation when Redis + Turso are correctly configured and the M3 gate is passed.
 
 Before declaring production ready, run the mandatory checklist in `docs/m3-prod-ready-gate.md`.

@@ -4,12 +4,93 @@
 
 :root {
   color-scheme: dark;
+  --black-true: #000000;
+  --black-soft: #0b0b0b;
+  --white-primary: #ffffff;
+  --white-muted: #b5b5b5;
+  --scarlet-primary: #c1121f;
+  --scarlet-dim: #7a0c14;
 }
 
 body {
-  background: #0b0d10;
-  color: #e8edf2;
+  background: var(--black-true);
+  color: var(--white-primary);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+.headline {
+  color: var(--white-primary);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+}
+
+.emphasis {
+  color: var(--scarlet-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+.meta {
+  color: var(--white-muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.instruction {
+  color: var(--white-muted);
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+@keyframes slow-wave {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(10px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) scale(1.02);
+    filter: blur(14px);
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(10px);
+    opacity: 0.35;
+  }
+}
+
+.event-wave {
+  animation: slow-wave 12s ease-in-out infinite;
+}
+
+.event-fade {
+  animation: fade-in 400ms ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.event-hearts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.12;
+  background-image:
+    radial-gradient(circle at 10% 20%, var(--scarlet-dim) 0, transparent 24%),
+    radial-gradient(circle at 30% 70%, var(--scarlet-dim) 0, transparent 21%),
+    radial-gradient(circle at 75% 30%, var(--scarlet-dim) 0, transparent 23%),
+    radial-gradient(circle at 92% 60%, var(--scarlet-dim) 0, transparent 18%);
 }
 
 @layer utilities {

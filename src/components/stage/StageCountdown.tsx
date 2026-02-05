@@ -58,8 +58,8 @@ export function StageCountdown({ targetMs, serverNowMs }: StageCountdownProps) {
   }
 
   return (
-    <div className="mt-8 w-full max-w-3xl rounded-2xl border border-white/10 bg-[var(--black-soft)]/70 p-5">
-      <p className="meta mb-5 text-center">RELEASE COUNTDOWN</p>
+    <div className="mt-6 w-full max-w-3xl">
+      <p className="meta mb-3 text-center opacity-60">RELEASE COUNTDOWN</p>
       <div className="grid grid-cols-5 gap-2 text-center sm:gap-4">
         <div>
           <p className="headline text-3xl sm:text-4xl">{days}</p>
@@ -78,8 +78,8 @@ export function StageCountdown({ targetMs, serverNowMs }: StageCountdownProps) {
           <p className="meta mt-1 text-[10px] sm:text-xs">SECONDS</p>
         </div>
         <div>
-          <p className="headline text-3xl sm:text-4xl">{padMsTwo(milliseconds)}</p>
-          <p className="meta mt-1 text-[10px] sm:text-xs">MS</p>
+          <p className="headline text-3xl sm:text-4xl opacity-60">{padMsTwo(milliseconds)}</p>
+          <p className="meta mt-1 text-[10px] sm:text-xs opacity-60">MS</p>
         </div>
       </div>
     </div>

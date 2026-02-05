@@ -22,10 +22,22 @@ export async function sendOtpEmail(to: string, code: string) {
   const transporter = getTransporter();
   if (!transporter) return;
   const user = process.env.GMAIL_USER as string;
+  const text = [
+    "Your One Knight Stand verification code is:",
+    "",
+    code,
+    "",
+    "Thank you for supporting this project - I really appreciate you being here.",
+    "",
+    "If you didn't request this, you can safely ignore this email.",
+    "",
+    "Code expires in 10 minutes.",
+  ].join("\n");
+
   await transporter.sendMail({
     from: user,
     to,
-    subject: "Your Rutgers sign-in code",
-    text: `Code: ${code}\nExpires in 10 minutes.`,
+    subject: "Your OneKnightStand sign-in code",
+    text,
   });
 }

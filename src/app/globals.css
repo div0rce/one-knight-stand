@@ -93,6 +93,40 @@ body {
     radial-gradient(circle at 92% 60%, var(--scarlet-dim) 0, transparent 18%);
 }
 
+.post-cta-reveal {
+  --reveal-delay: 0ms;
+  opacity: 0;
+  transform: translate3d(0, calc(var(--parallax-y, 0px) + 12px), 0);
+  transition:
+    opacity 0.4s ease-out var(--reveal-delay),
+    transform 0.4s ease-out var(--reveal-delay);
+  will-change: opacity, transform;
+}
+
+.post-cta-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, var(--parallax-y, 0px), 0);
+}
+
+.post-cta-parallax {
+  --parallax-y: 0px;
+}
+
+.post-cta-parallax:not(.post-cta-reveal) {
+  transform: translate3d(0, var(--parallax-y), 0);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-cta-reveal,
+  .post-cta-reveal.is-visible,
+  .post-cta-parallax {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;

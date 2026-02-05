@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { normalizeRelationshipGoal } from "@/lib/relationship-goals";
 import { intake } from "@/lib/schema";
 import { readSessionCookie } from "@/lib/session";
 
@@ -45,6 +46,9 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const relationshipGoal =
+    normalizeRelationshipGoal(record.relationshipGoal) ?? "casual_dating";
+
   return NextResponse.json({
     completed: true,
     confirmed: record.confirmedAt !== null,
@@ -52,7 +56,9 @@ export async function GET(request: NextRequest) {
     interests: {
       men: record.interestMen,
       women: record.interestWomen,
+      nonBinary: record.interestNonBinary,
     },
+    relationshipGoal,
     surveyVersion: record.surveyVersion,
     surveyAnswers: normalizedAnswers,
   });

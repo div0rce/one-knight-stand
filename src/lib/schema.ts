@@ -11,6 +11,10 @@ export const intake = sqliteTable("intake", {
   gender: text("gender").notNull(),
   interestMen: integer("interest_men", { mode: "boolean" }).notNull(),
   interestWomen: integer("interest_women", { mode: "boolean" }).notNull(),
+  interestNonBinary: integer("interest_non_binary", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  relationshipGoal: text("relationship_goal").notNull(),
   surveyVersion: integer("survey_version").notNull(),
   surveyAnswers: text("survey_answers").notNull(),
   surveyCompletedAt: integer("survey_completed_at").notNull(),

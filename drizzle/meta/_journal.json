@@ -22,6 +22,20 @@
       "when": 1770225202969,
       "tag": "0002_whole_ben_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1770312000000,
+      "tag": "0003_non_binary_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1770315600000,
+      "tag": "0004_casual_goal",
+      "breakpoints": true
     }
   ]
 }

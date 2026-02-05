@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { isRelationshipGoal } from "@/lib/relationship-goals";
 import { intake } from "@/lib/schema";
 import { readSessionCookie } from "@/lib/session";
 import { getPhaseOrThrow } from "@/lib/schedule";
@@ -9,8 +10,9 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 type IntakePayload = {
-  gender: "man" | "woman";
-  interests: { men: boolean; women: boolean };
+  gender: "man" | "woman" | "non-binary";
+  interests: { men: boolean; women: boolean; nonBinary: boolean };
+  relationshipGoal: string;
   surveyVersion: number;
   surveyAnswers: Record<string, string | number>;
 };
@@ -20,16 +22,25 @@ function isValidPayload(payload: unknown): payload is IntakePayload {
 
   const candidate = payload as {
     gender?: unknown;
-    interests?: { men?: unknown; women?: unknown } | null;
+    interests?: { men?: unknown; women?: unknown; nonBinary?: unknown } | null;
+    relationshipGoal?: unknown;
     surveyVersion?: unknown;
     surveyAnswers?: unknown;
   };
 
-  if (candidate.gender !== "man" && candidate.gender !== "woman") return false;
+  if (
+    candidate.gender !== "man" &&
+    candidate.gender !== "woman" &&
+    candidate.gender !== "non-binary"
+  ) {
+    return false;
+  }
   if (!candidate.interests || typeof candidate.interests !== "object")
     return false;
   if (typeof candidate.interests.men !== "boolean") return false;
   if (typeof candidate.interests.women !== "boolean") return false;
+  if (typeof candidate.interests.nonBinary !== "boolean") return false;
+  if (!isRelationshipGoal(candidate.relationshipGoal)) return false;
   if (typeof candidate.surveyVersion !== "number") return false;
   if (!candidate.surveyAnswers || typeof candidate.surveyAnswers !== "object")
     return false;
@@ -114,6 +125,8 @@ export async function POST(request: NextRequest) {
       gender: payload.gender,
       interestMen: payload.interests.men,
       interestWomen: payload.interests.women,
+      interestNonBinary: payload.interests.nonBinary,
+      relationshipGoal: payload.relationshipGoal,
       surveyVersion: SURVEY_VERSION,
       surveyAnswers,
       surveyCompletedAt: now,
@@ -127,6 +140,8 @@ export async function POST(request: NextRequest) {
         gender: payload.gender,
         interestMen: payload.interests.men,
         interestWomen: payload.interests.women,
+        interestNonBinary: payload.interests.nonBinary,
+        relationshipGoal: payload.relationshipGoal,
         surveyVersion: SURVEY_VERSION,
         surveyAnswers,
         surveyCompletedAt: now,

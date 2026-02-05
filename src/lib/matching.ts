@@ -4,8 +4,12 @@ import {
   SURVEY_REQUIRED_ID_SET,
   SURVEY_VERSION,
 } from "@/lib/survey-contract";
+import {
+  type RelationshipGoal,
+  normalizeRelationshipGoal,
+} from "@/lib/relationship-goals";
 
-export const MATCHING_ALGORITHM_VERSION = "v1-greedy-deterministic";
+export const MATCHING_ALGORITHM_VERSION = "v2-greedy-deterministic";
 
 const SURVEY_QUESTION_COUNT = SURVEY_QUESTION_IDS.length;
 const LIKERT_MIN = 1;
@@ -17,6 +21,8 @@ export type IntakeParticipantRow = {
   gender: string;
   interestMen: boolean;
   interestWomen: boolean;
+  interestNonBinary: boolean;
+  relationshipGoal: string;
   surveyVersion: number;
   surveyAnswers: string;
   confirmedAt: number | null;
@@ -24,13 +30,14 @@ export type IntakeParticipantRow = {
 
 export type Participant = {
   email: string;
-  gender: "man" | "woman";
-  interests: { men: boolean; women: boolean };
+  gender: "man" | "woman" | "non-binary";
+  interests: { men: boolean; women: boolean; nonBinary: boolean };
+  relationshipGoal: RelationshipGoal;
   surveyAnswers: Record<string, string | number>;
 };
 
-function normalizeGender(value: string): "man" | "woman" | null {
-  if (value === "man" || value === "woman") return value;
+function normalizeGender(value: string): "man" | "woman" | "non-binary" | null {
+  if (value === "man" || value === "woman" || value === "non-binary") return value;
   return null;
 }
 
@@ -83,6 +90,8 @@ export function toParticipant(
   if (row.surveyVersion !== SURVEY_VERSION) return null;
   const gender = normalizeGender(row.gender);
   if (!gender) return null;
+  const relationshipGoal = normalizeRelationshipGoal(row.relationshipGoal);
+  if (!relationshipGoal) return null;
 
   let parsed: unknown = null;
   try {
@@ -100,7 +109,9 @@ export function toParticipant(
     interests: {
       men: Boolean(row.interestMen),
       women: Boolean(row.interestWomen),
+      nonBinary: Boolean(row.interestNonBinary),
     },
+    relationshipGoal,
     surveyAnswers,
   };
 }
@@ -108,11 +119,12 @@ export function toParticipant(
 function wants(a: Participant, b: Participant) {
   const wantsWomen = a.interests.women && b.gender === "woman";
   const wantsMen = a.interests.men && b.gender === "man";
-  return wantsWomen || wantsMen;
+  const wantsNonBinary = a.interests.nonBinary && b.gender === "non-binary";
+  return wantsWomen || wantsMen || wantsNonBinary;
 }
 
 function compatible(a: Participant, b: Participant) {
-  return wants(a, b) && wants(b, a);
+  return wants(a, b) && wants(b, a) && a.relationshipGoal === b.relationshipGoal;
 }
 
 function answerSimilarity(a: string | number, b: string | number) {
@@ -133,7 +145,9 @@ function similarityScore(a: Participant, b: Participant) {
     }
     total += answerSimilarity(answerA, answerB);
   }
-  return total / SURVEY_QUESTION_COUNT;
+  const surveyScore = total / SURVEY_QUESTION_COUNT;
+  const relationshipGoalScore = a.relationshipGoal === b.relationshipGoal ? 1 : 0;
+  return (surveyScore + relationshipGoalScore) / 2;
 }
 
 function buildInitialCandidates(participants: Participant[]) {

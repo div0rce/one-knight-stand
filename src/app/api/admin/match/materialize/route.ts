@@ -225,6 +225,8 @@ export async function POST(request: NextRequest) {
           gender: intake.gender,
           interestMen: intake.interestMen,
           interestWomen: intake.interestWomen,
+          interestNonBinary: intake.interestNonBinary,
+          relationshipGoal: intake.relationshipGoal,
           surveyVersion: intake.surveyVersion,
           surveyAnswers: intake.surveyAnswers,
           confirmedAt: intake.confirmedAt,

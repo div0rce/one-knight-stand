@@ -1,13 +1,26 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { StageAction } from "@/components/stage/StageAction";
 import { StageCard } from "@/components/stage/StageCard";
 import { StageShell } from "@/components/stage/StageShell";
 import { StageStatement } from "@/components/stage/StageStatement";
 import { TrustFooter } from "@/components/stage/TrustFooter";
+import {
+  clearIntakeIdentityDraft,
+  readIntakeIdentityDraft,
+} from "@/lib/intake-draft";
 import { SURVEY_VERSION } from "@/lib/survey-contract";
+import {
+  surveyIdSet,
+  surveyQuestions,
+  type SurveyAnswerMap,
+  type SurveyId,
+  type SurveyOption,
+} from "@/lib/survey-questions";
 
 type CountdownGateProps = {
   targetMs: number;
@@ -16,13 +29,17 @@ type CountdownGateProps = {
 
 function CountdownSkeleton() {
   return (
-    <div className="mt-8 w-full max-w-3xl rounded-2xl border border-white/10 bg-[var(--black-soft)]/70 p-5">
-      <p className="meta mb-5 text-center">RELEASE COUNTDOWN</p>
+    <div className="mt-6 w-full max-w-3xl">
+      <p className="meta mb-3 text-center opacity-60">RELEASE COUNTDOWN</p>
       <div className="grid grid-cols-5 gap-2 text-center sm:gap-4">
         {["DAYS", "HOURS", "MINUTES", "SECONDS", "MS"].map((label) => (
           <div key={label}>
-            <p className="headline text-3xl sm:text-4xl">--</p>
-            <p className="meta mt-1 text-[10px] sm:text-xs">{label}</p>
+            <p className={`headline text-3xl sm:text-4xl ${label === "MS" ? "opacity-60" : ""}`}>
+              --
+            </p>
+            <p className={`meta mt-1 text-[10px] sm:text-xs ${label === "MS" ? "opacity-60" : ""}`}>
+              {label}
+            </p>
           </div>
         ))}
       </div>
@@ -73,7 +90,6 @@ type Phase =
   | "WAITING_FINAL"
   | "REVEALED_FINAL";
 
-const RUTGERS_EMAIL_REGEX = /@(scarletmail\.)?rutgers\.edu$/;
 const RESEND_COOLDOWN_MS = 60_000;
 const OTP_TTL_MS = 10 * 60_000;
 const FALLBACK_INITIAL_REVEAL_AT = "2026-02-12T12:00:00-05:00";
@@ -89,370 +105,6 @@ function parseBootInitialRevealAtMs() {
   return Date.parse(FALLBACK_INITIAL_REVEAL_AT);
 }
 
-const surveyQuestions = [
-  {
-    id: "values_healthiness",
-    prompt: "A relationship feels healthiest when it is:",
-    options: [
-      "Calm and emotionally steady, even if less exciting",
-      "Intense and passionate, even if unstable at times",
-      "Starts intense, then stabilizes over time",
-      "Depends more on the people than the dynamic",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_mismatch_harder",
-    prompt: "Which mismatch would be harder long-term?",
-    options: [
-      "Different financial habits",
-      "Different communication styles",
-      "Different social energy levels",
-      "Different long-term ambitions",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_respect_signal",
-    prompt: "You respect someone more when they:",
-    options: [
-      "Follow through quietly, without recognition",
-      "Speak up even if it creates tension",
-      "Adapt to others to keep peace",
-      "Set firm boundaries even if misunderstood",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_trait_harder",
-    prompt: "Which trait is harder for you to live with?",
-    options: [
-      "Emotionally expressive but inconsistent",
-      "Consistent but emotionally reserved",
-      "Warm but conflict-avoidant",
-      "Direct but emotionally blunt",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_disagreement_danger",
-    prompt: "Which future disagreement feels more dangerous?",
-    options: [
-      "Where to live or career direction",
-      "How conflict is handled",
-      "Money priorities",
-      "Social boundaries with others",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_relationship_anchor",
-    prompt: "What anchors a relationship more for you?",
-    options: [
-      "Feeling emotionally understood",
-      "Sharing long-term goals",
-      "Mutual effort and reliability",
-      "Enjoying everyday time together",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_compromise_preference",
-    prompt: "Which would you rather compromise on?",
-    options: [
-      "Lifestyle preferences",
-      "Personal values",
-      "Pace of emotional intimacy",
-      "Social expectations",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "humor_in_serious_moments",
-    prompt: "A partner who jokes during serious moments feels:",
-    options: [
-      "Relieving and connective",
-      "Occasionally dismissive",
-      "Context-dependent",
-      "Invalidating",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_trust_damage",
-    prompt: "Which damages trust more for you?",
-    options: [
-      "Emotional distance",
-      "Broken promises",
-      "Avoiding accountability",
-      "Inconsistent affection",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "connection_closeness_signal",
-    prompt: "You feel closest to someone when they:",
-    options: [
-      "Show up consistently over time",
-      "Share vulnerabilities early",
-      "Handle conflict respectfully",
-      "Support your independence",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "behavior_annoyed_response",
-    prompt: "You’re annoyed but not angry. You usually:",
-    options: [
-      "Address it the same day",
-      "Wait to see if it passes",
-      "Say nothing unless it repeats",
-      "Pull back slightly",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "conflict_post_argument",
-    prompt: "After an argument, you tend to:",
-    options: [
-      "Want resolution immediately",
-      "Need time alone first",
-      "Distract yourself before revisiting",
-      "Avoid the topic unless necessary",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "behavior_plan_change",
-    prompt: "When plans change last minute, you feel:",
-    options: [
-      "Flexible",
-      "Internally frustrated but accommodating",
-      "Disrespected",
-      "Relieved",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "emotion_quiet_assumption",
-    prompt: "If someone you’re dating is quieter than usual, you assume:",
-    options: [
-      "They need space",
-      "Something is wrong",
-      "It’s not about you",
-      "You should check in",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "behavior_show_care",
-    prompt: "You most often show care by:",
-    options: [
-      "Listening and checking in",
-      "Doing practical things",
-      "Humor and lightness",
-      "Giving autonomy",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "emotion_stress_support",
-    prompt: "When stressed, you prefer a partner who:",
-    options: [
-      "Talks it through",
-      "Gives space",
-      "Distracts you",
-      "Handles logistics",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "connection_loss_interest",
-    prompt: "You notice loss of interest when someone:",
-    options: [
-      "Avoids emotional depth",
-      "Becomes unreliable",
-      "Stops being playful",
-      "Feels emotionally closed",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "behavior_new_dating_pace",
-    prompt: "When dating someone new, you usually:",
-    options: [
-      "Open up gradually",
-      "Share quickly",
-      "Keep things light for a while",
-      "Mirror the other person’s pace",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_forgotten_important",
-    prompt: "A partner forgets something important to you. You:",
-    options: [
-      "Address it directly",
-      "Feel hurt but let it go",
-      "Re-evaluate the relationship",
-      "Note it and watch for patterns",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_partner_irritable",
-    prompt: "Your partner is overwhelmed and irritable for days. You:",
-    options: [
-      "Offer support even if it costs your own energy",
-      "Give space to protect your emotional balance",
-      "Start disengaging emotionally",
-      "Ask for a reset conversation",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_repeat_cancels",
-    prompt: "Someone you’re seeing cancels last minute repeatedly. You:",
-    options: [
-      "Communicate expectations clearly",
-      "Lower emotional investment",
-      "End things",
-      "Wait to see if it improves",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "emotion_public_vulnerability",
-    prompt: "A partner is vulnerable in public. You feel:",
-    options: ["Protective", "Slightly uncomfortable", "Neutral", "Unsure how to respond"],
-    type: "categorical",
-  },
-  {
-    id: "connection_feel_appreciated",
-    prompt: "You feel most appreciated when someone:",
-    options: [
-      "Respects your boundaries",
-      "Makes time for you",
-      "Expresses affection openly",
-      "Supports your goals",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_trust_shaken",
-    prompt: "If trust is shaken, you’re more likely to:",
-    options: [
-      "Work through it actively",
-      "Need reassurance over time",
-      "Lose interest",
-      "Rebuild slowly with distance",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "loyalty_definition",
-    prompt: "You define loyalty primarily as:",
-    options: [
-      "Emotional consistency",
-      "Exclusivity",
-      "Reliability",
-      "Mutual advocacy",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "self_partner_struggling",
-    prompt: "When a partner is struggling, you’re most worried about:",
-    options: [
-      "Their emotional wellbeing",
-      "How it affects the relationship",
-      "Losing balance yourself",
-      "Saying the wrong thing",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "lifestyle_weekend_ideal",
-    prompt: "Ideal weekends look like:",
-    options: [
-      "Low-key and intimate",
-      "Social and active",
-      "A balanced mix",
-      "Unstructured and spontaneous",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "lifestyle_money_approach",
-    prompt: "Money is best approached as:",
-    options: [
-      "A shared planning responsibility",
-      "Mostly individual",
-      "Flexible and situation-dependent",
-      "Something discussed only when necessary",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "values_future_priority",
-    prompt: "Which future matters more to you right now?",
-    options: [
-      "Emotional stability",
-      "Career fulfillment",
-      "Flexibility and exploration",
-      "Building a shared life",
-    ],
-    type: "categorical",
-  },
-  {
-    id: "lifestyle_children_priority",
-    prompt: "Children (now or someday):",
-    options: ["Important", "Open but unsure", "Not a priority", "Context-dependent"],
-    type: "categorical",
-  },
-  {
-    id: "lifestyle_social_energy",
-    prompt: "Your social energy is usually:",
-    options: ["Introverted", "Ambiverted", "Extroverted", "Highly situational"],
-    type: "categorical",
-  },
-  {
-    id: "emotion_reassurance_need",
-    prompt: "I need emotional reassurance from a partner.",
-    options: [1, 2, 3, 4, 5],
-    type: "likert",
-  },
-  {
-    id: "conflict_direct_resolution",
-    prompt: "I enjoy resolving conflict directly.",
-    options: [1, 2, 3, 4, 5],
-    type: "likert",
-  },
-  {
-    id: "values_values_over_chemistry",
-    prompt: "Shared values matter more than chemistry.",
-    options: [1, 2, 3, 4, 5],
-    type: "likert",
-  },
-  {
-    id: "self_adaptability",
-    prompt: "I adapt easily to a partner’s needs.",
-    options: [1, 2, 3, 4, 5],
-    type: "likert",
-  },
-  {
-    id: "humor_value_in_serious",
-    prompt: "I value humor in serious moments.",
-    options: [1, 2, 3, 4, 5],
-    type: "likert",
-  },
-] as const;
-
-type SurveyQuestion = (typeof surveyQuestions)[number];
-type SurveyOption = SurveyQuestion["options"][number];
-type SurveyId = SurveyQuestion["id"];
-type SurveyAnswerMap = Partial<Record<SurveyId, SurveyOption>>;
-const surveyIdSet = new Set<string>(surveyQuestions.map((question) => question.id));
 
 function formatCountdown(ms: number) {
   const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
@@ -462,6 +114,7 @@ function formatCountdown(ms: number) {
 }
 
 export default function Home() {
+  const router = useRouter();
   const [stage, setStage] = useState<Stage>("LANDING");
   const [email, setEmail] = useState("");
   const [sendState, setSendState] = useState<"idle" | "sending" | "sent">(
@@ -477,6 +130,8 @@ export default function Home() {
   const [gender, setGender] = useState("");
   const [interestWomen, setInterestWomen] = useState(false);
   const [interestMen, setInterestMen] = useState(false);
+  const [interestNonBinary, setInterestNonBinary] = useState(false);
+  const [relationshipGoal, setRelationshipGoal] = useState<string | null>(null);
   const [surveyIndex, setSurveyIndex] = useState(0);
   const [surveyAnswers, setSurveyAnswers] = useState<SurveyAnswerMap>({});
   const [surveySubmitError, setSurveySubmitError] = useState<string | null>(
@@ -498,14 +153,25 @@ export default function Home() {
     null,
   );
   const [revealEligible, setRevealEligible] = useState<boolean | null>(null);
-  const [selectedOption, setSelectedOption] = useState<SurveyOption | null>(
-    null,
-  );
+  const [selectedOption, setSelectedOption] = useState<SurveyOption | null>(null);
+  const [isEnteringRun, setIsEnteringRun] = useState(false);
+  const surveyMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [surveyQuestionMinHeight, setSurveyQuestionMinHeight] = useState(0);
 
   const normalizedEmail = useMemo(() => email.trim().toLowerCase(), [email]);
-  const isRutgersEmail =
-    normalizedEmail.length > 0 && RUTGERS_EMAIL_REGEX.test(normalizedEmail);
-  const showEmailWarning = email.length > 0 && !isRutgersEmail;
+  const isScarletmailEmail = normalizedEmail.endsWith("@scarletmail.rutgers.edu");
+  const showEmailWarning = email.length > 0 && !isScarletmailEmail;
+
+  useEffect(() => {
+    const draft = readIntakeIdentityDraft();
+    if (draft) {
+      setGender(draft.gender);
+      setInterestMen(draft.interests.men);
+      setInterestWomen(draft.interests.women);
+      setInterestNonBinary(draft.interests.nonBinary);
+      setRelationshipGoal(draft.relationshipGoal);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -514,14 +180,13 @@ export default function Home() {
       .then((data) => {
         if (!active) return;
         if (!data?.authenticated) return;
-        setStage("IDENTITY");
         fetch("/api/intake/status")
           .then((res) => res.json())
           .then((intakeStatus) => {
             if (!active || !intakeStatus) return;
             if (intakeStatus.completed) {
               setHasCompletedSurvey(true);
-              setStage("WAITING_INITIAL");
+              setStage("LANDING");
               setIsConfirmed(Boolean(intakeStatus.confirmed));
               if (typeof intakeStatus.gender === "string") {
                 setGender(intakeStatus.gender);
@@ -529,6 +194,10 @@ export default function Home() {
               if (intakeStatus.interests) {
                 setInterestMen(Boolean(intakeStatus.interests.men));
                 setInterestWomen(Boolean(intakeStatus.interests.women));
+                setInterestNonBinary(Boolean(intakeStatus.interests.nonBinary));
+              }
+              if (typeof intakeStatus.relationshipGoal === "string") {
+                setRelationshipGoal(intakeStatus.relationshipGoal);
               }
               if (
                 intakeStatus.surveyAnswers &&
@@ -561,7 +230,12 @@ export default function Home() {
                   setSurveyAnswers(next);
                 }
               }
+              clearIntakeIdentityDraft();
+              return;
             }
+
+            // Authenticated but intake incomplete:
+            // stay on landing until user explicitly enters run again.
           })
           .catch(() => {});
       })
@@ -625,7 +299,7 @@ export default function Home() {
         return;
       }
       setVerifyState("idle");
-      setStage("IDENTITY");
+      router.replace("/intake");
     } catch {
       setVerifyError("Network error. Try again.");
       setVerifyState("idle");
@@ -634,11 +308,9 @@ export default function Home() {
 
   const canResend = resendRemaining <= 0;
   const canContinueIdentity =
-    gender.length > 0 && (interestWomen || interestMen);
+    gender.length > 0 && (interestWomen || interestMen || interestNonBinary);
   const currentQuestion = surveyQuestions[surveyIndex];
-  const isSurveyFinishedUI = surveyIndex >= surveyQuestions.length;
-  const intakeClosed = serverPhase !== null && serverPhase !== "SURVEY";
-  const showClosedIntakeNotice = intakeClosed && !hasCompletedSurvey;
+  const isSurveyReview = surveyIndex >= surveyQuestions.length;
 
   useEffect(() => {
     if (stage === "SURVEY") {
@@ -656,6 +328,26 @@ export default function Home() {
       setSurveySubmitError(null);
     }
   }, [stage]);
+
+  useEffect(() => {
+    const measureSurveyQuestionHeights = () => {
+      const root = surveyMeasureRef.current;
+      if (!root) return;
+      const heights = Array.from(
+        root.querySelectorAll<HTMLElement>("[data-survey-measure]"),
+      ).map((element) => element.offsetHeight);
+      const maxHeight = Math.max(0, ...heights);
+      if (maxHeight > 0) {
+        setSurveyQuestionMinHeight(maxHeight);
+      }
+    };
+
+    measureSurveyQuestionHeights();
+    window.addEventListener("resize", measureSurveyQuestionHeights);
+    return () => {
+      window.removeEventListener("resize", measureSurveyQuestionHeights);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -685,14 +377,14 @@ export default function Home() {
   useEffect(() => {
     if (!serverPhase || serverPhase === "SURVEY") return;
     if (!hasCompletedSurvey) {
-      setStage("WAITING_INITIAL");
+      setStage("LANDING");
       return;
     }
     if (serverPhase === "CONFIRMING") {
       setStage(isConfirmed ? "WAITING_FINAL" : "CONFIRMING");
       return;
     }
-    setStage(serverPhase);
+    setStage(serverPhase === "WAITING_INITIAL" ? "LANDING" : serverPhase);
   }, [serverPhase, hasCompletedSurvey, isConfirmed]);
 
   useEffect(() => {
@@ -745,15 +437,96 @@ export default function Home() {
     };
   }, [stage]);
 
-  const handleSurveySubmit = async () => {
+  useEffect(() => {
+    if (stage !== "LANDING") return;
+
+    const revealTargets = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-reveal='post-cta']"),
+    );
+    const parallaxTargets = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-parallax='post-cta']"),
+    );
+
+    if (revealTargets.length === 0 && parallaxTargets.length === 0) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    if (prefersReducedMotion) {
+      revealTargets.forEach((target) => target.classList.add("is-visible"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.15, rootMargin: "0px 0px -80px 0px" },
+    );
+
+    for (const target of revealTargets) {
+      observer.observe(target);
+    }
+
+    let rafId = 0;
+
+    const updateParallax = () => {
+      rafId = 0;
+      const viewportHeight = window.innerHeight || 1;
+
+      for (const target of parallaxTargets) {
+        const speed = Number(target.dataset.parallaxSpeed ?? "0");
+        if (!Number.isFinite(speed) || speed === 0) continue;
+
+        const rect = target.getBoundingClientRect();
+        const progress =
+          (viewportHeight - rect.top) / (viewportHeight + rect.height);
+        const clamped = Math.max(0, Math.min(1, progress));
+        const offset = (clamped - 0.5) * 2 * speed;
+        target.style.setProperty("--parallax-y", `${offset.toFixed(2)}px`);
+      }
+    };
+
+    const requestParallaxUpdate = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateParallax);
+    };
+
+    updateParallax();
+    window.addEventListener("scroll", requestParallaxUpdate, { passive: true });
+    window.addEventListener("resize", requestParallaxUpdate);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", requestParallaxUpdate);
+      window.removeEventListener("resize", requestParallaxUpdate);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [stage]);
+
+  const handleSurveySubmit = async (answersOverride?: SurveyAnswerMap) => {
     if (isSubmittingSurvey) return;
-    if (!selectedOption) return;
+    if (!relationshipGoal) {
+      setSurveySubmitError("Relationship goal missing. Return to intake.");
+      return;
+    }
     setIsSubmittingSurvey(true);
     setSurveySubmitError(null);
-    const answers: SurveyAnswerMap = {
-      ...surveyAnswers,
-      [currentQuestion.id]: selectedOption,
-    };
+    const answers =
+      answersOverride ??
+      (currentQuestion && selectedOption != null
+        ? {
+            ...surveyAnswers,
+            [currentQuestion.id]: selectedOption,
+          }
+        : { ...surveyAnswers });
     const expectedCount = surveyQuestions.length;
     const answeredCount = surveyQuestions.filter(
       (question) => answers[question.id] != null,
@@ -769,7 +542,12 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           gender,
-          interests: { men: interestMen, women: interestWomen },
+          interests: {
+            men: interestMen,
+            women: interestWomen,
+            nonBinary: interestNonBinary,
+          },
+          relationshipGoal,
           surveyVersion: SURVEY_VERSION,
           surveyAnswers: answers,
         }),
@@ -783,7 +561,7 @@ export default function Home() {
       setSurveyAnswers(answers);
       setHasCompletedSurvey(true);
       setIsConfirmed(false);
-      setStage("WAITING_INITIAL");
+      router.replace("/initial");
     } catch {
       setSurveySubmitError("Failed to save survey.");
       setIsSubmittingSurvey(false);
@@ -828,6 +606,45 @@ export default function Home() {
     }
   };
 
+  const handleGoHome = () => {
+    window.location.href = "/";
+  };
+
+  const handleEnterRun = async () => {
+    if (isEnteringRun) return;
+    setIsEnteringRun(true);
+    try {
+      const response = await fetch("/api/auth/session", { cache: "no-store" });
+      const session = await response.json();
+      if (session?.authenticated) {
+        try {
+          const statusResponse = await fetch("/api/intake/status", { cache: "no-store" });
+          const status = await statusResponse.json();
+          if (!status?.completed) {
+            router.push("/intake");
+            return;
+          }
+
+          const phaseResponse = await fetch("/api/match/state", { cache: "no-store" });
+          const phaseData = await phaseResponse.json();
+          if (phaseData?.phase === "SURVEY" || phaseData?.phase === "WAITING_INITIAL") {
+            router.push("/initial");
+            return;
+          }
+        } catch {
+          // If enrichment lookups fail, fall back to home.
+        }
+        router.push("/");
+        return;
+      }
+      router.push("/access");
+    } catch {
+      router.push("/access");
+    } finally {
+      setIsEnteringRun(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--black-true)] text-[var(--white-primary)]">
       <div className="relative overflow-hidden">
@@ -838,52 +655,186 @@ export default function Home() {
         </div>
 
         {stage === "LANDING" && (
-          <StageShell>
-            <StageStatement
-              eyebrow="RUTGERS-ONLY"
-              title="FIRST MATCH RELEASE"
-              subtitle="ACCESS RESTRICTED TO SCARLETMAIL."
-            />
-            <CountdownGate
-              targetMs={initialRevealAtMs}
-              serverNowMs={serverNowMs}
-            />
-            <StageAction label="REQUEST ACCESS CODE" onClick={() => setStage("AUTH_EMAIL")} />
-            <TrustFooter />
+          <StageShell className="justify-start !py-0">
+            <div className="relative z-10 flex w-full flex-col items-center">
+              <div className="relative flex min-h-[calc(100svh+1px)] w-full flex-col items-center justify-center pb-[5px]">
+                <div className="pointer-events-none absolute inset-x-0 top-0 bottom-[5px] z-0 px-1">
+                  <Image
+                    src="/knight-watermark.svg"
+                    alt=""
+                    aria-hidden="true"
+                    fill
+                    sizes="(max-width: 768px) calc(100vw - 8px), 760px"
+                    className="select-none object-contain opacity-[0.14]"
+                    priority={false}
+                  />
+                </div>
+
+                <div className="relative z-10 flex w-full flex-col items-center">
+                  <div className="max-w-2xl">
+                <StageStatement
+                  eyebrow="ONE KNIGHT STAND"
+                  title={"MIDTERMS ARE HARD.\nVALENTINE'S DAY IS HARDER."}
+                  titleClassName="py-[10px] !text-[clamp(1.5rem,4vw,2.55rem)]"
+                  subtitle={"Your Scarlet Knight is waiting for you.\nOne match. That’s it."}
+                  secondarySubtitleClassName="headline !text-base sm:!text-base !leading-normal !text-[var(--scarlet-primary)] !opacity-100"
+                />
+                  </div>
+                  <div aria-hidden className="h-6 sm:h-8" />
+                  <div className="mb-10">
+                    <CountdownGate
+                      targetMs={initialRevealAtMs}
+                      serverNowMs={serverNowMs}
+                    />
+                  </div>
+                  <StageAction
+                    label={isEnteringRun ? "CHECKING ACCESS" : "ENTER THE RUN"}
+                    onClick={() => {
+                      void handleEnterRun();
+                    }}
+                    disabled={isEnteringRun}
+                  />
+                  <p className="instruction mt-3 text-center text-[11px] uppercase tracking-[0.12em] opacity-60">
+                    Student project · Not affiliated with Rutgers University
+                  </p>
+                </div>
+              </div>
+
+              <div
+                data-reveal="post-cta"
+                data-parallax="post-cta"
+                data-parallax-speed="16"
+                className="post-cta-reveal post-cta-parallax mt-10 w-full max-w-3xl border-y border-white/10 py-8 text-left"
+              >
+                <p className="headline text-2xl tracking-[0.08em] sm:text-3xl">THE RUN</p>
+                <div className="mt-[21px] space-y-4">
+                  <div className="grid grid-cols-[96px_1fr] items-baseline gap-3">
+                    <p className="meta !text-[var(--scarlet-primary)] !opacity-100">
+                      STEP IN
+                    </p>
+                    <p className="instruction">Verify with Rutgers ScarletMail.</p>
+                  </div>
+                  <div className="grid grid-cols-[96px_1fr] items-baseline gap-3">
+                    <p className="meta !text-[var(--scarlet-primary)] !opacity-100">
+                      COMMIT
+                    </p>
+                    <p className="instruction">Answer one short survey.</p>
+                  </div>
+                  <div className="grid grid-cols-[96px_1fr] items-baseline gap-3">
+                    <p className="meta !text-[var(--scarlet-primary)] !opacity-100">
+                      RECEIVE
+                    </p>
+                    <p className="instruction">You&apos;re given one pairing.</p>
+                  </div>
+                </div>
+
+                <div className="my-7 w-full border-t border-white/10" />
+
+                <p className="instruction">
+                  If your match never responds, you may be offered one controlled rematch.
+                  <br />
+                  No browsing. No retries. No guarantees.
+                </p>
+                <p className="headline mt-8 text-xl tracking-[0.06em]">
+                  <span className="block">ONE RUN. ONE MATCH.</span>
+                  <span className="block">THEN IT ENDS.</span>
+                </p>
+
+                <div className="my-7 w-full border-t border-white/10" />
+
+                <div className="space-y-2">
+                  <div className="grid grid-cols-[120px_1fr] items-baseline gap-3">
+                    <p className="instruction">FEB 10–11</p>
+                    <p className="instruction">Sign up</p>
+                  </div>
+                  <div className="grid grid-cols-[120px_1fr] items-baseline gap-3">
+                    <p className="instruction">FEB 12</p>
+                    <p className="instruction">First match</p>
+                  </div>
+                  <div className="grid grid-cols-[120px_1fr] items-baseline gap-3">
+                    <p className="instruction">FEB 12–13</p>
+                    <p className="instruction">Confirm interest</p>
+                  </div>
+                  <div className="grid grid-cols-[120px_1fr] items-baseline gap-3">
+                    <p className="instruction">FEB 14</p>
+                    <p className="instruction">Final reveal</p>
+                  </div>
+                </div>
+              </div>
+
+              <TrustFooter />
+            </div>
           </StageShell>
         )}
 
         {stage === "AUTH_EMAIL" && (
-          <StageShell>
-            <StageStatement
-              eyebrow="ACCESS RESTRICTED"
-              title="SCARLETMAIL VERIFICATION"
-              subtitle="REQUEST A SINGLE-USE CODE."
-            />
-            <StageCard>
-              <label className="instruction block">
-                SCARLETMAIL
-                <input
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="netid@scarletmail.rutgers.edu"
-                  className={`mt-3 w-full rounded-lg border bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)] outline-none transition ${
-                    showEmailWarning
-                      ? "border-[var(--scarlet-primary)]"
-                      : "border-white/10 focus:border-[var(--scarlet-primary)]"
-                  }`}
+          <StageShell className="py-16">
+            <div className="w-full max-w-xl space-y-10">
+              <div className="text-center">
+                <Image
+                  src="/knight-watermark.svg"
+                  alt=""
+                  aria-hidden="true"
+                  width={112}
+                  height={112}
+                  className="mx-auto w-28 select-none opacity-10"
                 />
-              </label>
-              {showEmailWarning ? (
-                <p className="instruction mt-3 text-[var(--scarlet-primary)]">
-                  USE A VALID SCARLETMAIL ADDRESS.
+              </div>
+
+              <div className="space-y-4 text-center">
+                <h1 className="headline text-4xl sm:text-5xl">ACCESS RESTRICTED</h1>
+                <p className="instruction text-sm uppercase tracking-[0.14em] opacity-80">
+                  SCARLETMAIL VERIFICATION REQUIRED
                 </p>
-              ) : null}
-            </StageCard>
-            <StageAction
-              label={sendState === "sending" ? "REQUESTING CODE" : "REQUEST ACCESS CODE"}
-              onClick={triggerSendCode}
-            />
+                <p className="instruction mx-auto max-w-lg leading-relaxed">
+                  Request a single-use code to verify your student status.
+                </p>
+              </div>
+
+              <form
+                className="mx-auto w-full max-w-md space-y-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!isScarletmailEmail || sendState === "sending") return;
+                  void triggerSendCode();
+                }}
+              >
+                <label className="instruction block text-sm font-medium uppercase tracking-[0.14em]">
+                  SCARLETMAIL
+                  <input
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="yourname@scarletmail.rutgers.edu"
+                    className={`mt-3 w-full rounded-lg border bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)] outline-none transition focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ${
+                      showEmailWarning
+                        ? "border-[var(--scarlet-primary)] focus:border-[var(--scarlet-primary)]"
+                        : "border-white/20 focus:border-[var(--scarlet-primary)]"
+                    }`}
+                  />
+                </label>
+                {showEmailWarning ? (
+                  <p className="instruction text-[var(--scarlet-primary)]">
+                    USE A VALID SCARLETMAIL ADDRESS.
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  className="w-full rounded-full bg-[var(--scarlet-primary)] px-6 py-3 text-sm font-semibold uppercase tracking-[0.24em] text-[var(--white-primary)] transition hover:bg-[var(--scarlet-dim)] disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={sendState === "sending" || !isScarletmailEmail}
+                >
+                  {sendState === "sending" ? "REQUESTING CODE" : "REQUEST ACCESS CODE"}
+                </button>
+              </form>
+
+              <div className="flex justify-center gap-6 text-sm opacity-70">
+                <a className="instruction underline-offset-4 hover:underline" href="/about">
+                  ABOUT
+                </a>
+                <a className="instruction underline-offset-4 hover:underline" href="/privacy">
+                  PRIVACY
+                </a>
+              </div>
+            </div>
           </StageShell>
         )}
 
@@ -895,6 +846,13 @@ export default function Home() {
               subtitle="ENTER THE SIX-DIGIT CODE."
             />
             <StageCard>
+              <button
+                type="button"
+                className="instruction mb-4 inline-flex underline underline-offset-4 opacity-80 hover:opacity-100"
+                onClick={handleGoHome}
+              >
+                ← BACK HOME
+              </button>
               <input
                 value={code}
                 onChange={(event) =>
@@ -939,13 +897,16 @@ export default function Home() {
             />
             <StageCard>
               <p className="meta mb-3">I AM</p>
-              <div className="grid grid-cols-2 gap-3">
-                {["Woman", "Man"].map((label) => {
-                  const value = label.toLowerCase();
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: "Woman", value: "woman" },
+                  { label: "Man", value: "man" },
+                  { label: "Non-binary", value: "non-binary" },
+                ].map(({ label, value }) => {
                   const active = gender === value;
                   return (
                     <button
-                      key={label}
+                      key={value}
                       onClick={() => setGender(value)}
                       className={`rounded-lg border px-4 py-3 text-sm font-semibold uppercase tracking-[0.2em] transition ${
                         active
@@ -960,7 +921,7 @@ export default function Home() {
               </div>
 
               <p className="meta mb-3 mt-6">I MATCH WITH</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)]">
                   <input
                     type="checkbox"
@@ -979,11 +940,20 @@ export default function Home() {
                   />
                   MEN
                 </label>
+                <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-white/10 bg-black/40 px-4 py-3 text-sm text-[var(--white-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={interestNonBinary}
+                    onChange={(event) => setInterestNonBinary(event.target.checked)}
+                    className="h-4 w-4 accent-[var(--scarlet-primary)]"
+                  />
+                  NON-BINARY
+                </label>
               </div>
             </StageCard>
             <StageAction
               label="CONTINUE"
-              onClick={() => setStage("SURVEY")}
+              onClick={() => router.push("/survey")}
               disabled={!canContinueIdentity}
             />
           </StageShell>
@@ -991,76 +961,196 @@ export default function Home() {
 
         {stage === "SURVEY" && (
           <StageShell>
+            <div
+              ref={surveyMeasureRef}
+              aria-hidden="true"
+              className="pointer-events-none fixed -left-[10000px] top-0 w-[min(calc(100vw-3rem),42rem)] opacity-0"
+            >
+              {surveyQuestions.map((question) => (
+                <div key={question.id} data-survey-measure className="space-y-4">
+                  <p className="instruction">{question.prompt}</p>
+                  {question.type === "likert" ? (
+                    <div className="mt-4 flex items-center justify-between gap-2 sm:gap-3">
+                      {question.options.map((option) => (
+                        <div
+                          key={`${question.id}-${option}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-sm font-semibold"
+                        >
+                          {option}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid gap-3">
+                      {question.options.map((option) => (
+                        <div
+                          key={`${question.id}-${option}`}
+                          className="w-full rounded-lg border border-white/10 px-4 py-3 text-sm"
+                        >
+                          {option}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
             <StageStatement
               eyebrow="SURVEY"
               title="MATCH SIGNALS"
-              subtitle="SUBMIT DIRECT RESPONSES."
             />
             <StageCard>
-              {isSurveyFinishedUI ? (
-                <p className="instruction text-center">RESPONSES LOCKED.</p>
+              <div className="mb-4 flex items-center justify-between">
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center rounded-full border border-white/15 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--white-muted)] transition hover:border-white/35 hover:text-[var(--white-primary)] sm:h-9 sm:px-4 sm:text-[11px]"
+                  onClick={() => {
+                    if (isSurveyReview) {
+                      setSurveyIndex(surveyQuestions.length - 1);
+                      return;
+                    }
+                    if (surveyIndex === 0) {
+                      router.replace("/intake");
+                      return;
+                    }
+                    setSurveyIndex((prev) => Math.max(0, prev - 1));
+                  }}
+                >
+                  ← BACK
+                </button>
+                <span className="meta">
+                  {isSurveyReview
+                    ? `REVIEW ${surveyQuestions.length}/${surveyQuestions.length}`
+                    : `${surveyIndex + 1}/${surveyQuestions.length}`}
+                </span>
+              </div>
+              {isSurveyReview ? (
+                <div>
+                  <p className="instruction mb-4">REVIEW ALL ANSWERS BEFORE SUBMITTING.</p>
+                  <div className="max-h-[360px] space-y-3 overflow-y-auto pr-1">
+                    {surveyQuestions.map((question, index) => (
+                      <div
+                        key={question.id}
+                        className="rounded-lg border border-white/10 bg-black/30 px-3 py-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <p className="meta text-[10px]">{`Q${index + 1}`}</p>
+                          <button
+                            type="button"
+                            aria-label={`Edit question ${index + 1}`}
+                            className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-white/15 text-[var(--white-muted)] transition hover:border-white/35 hover:text-[var(--white-primary)]"
+                            onClick={() => {
+                              setSurveyIndex(index);
+                              setSurveySubmitError(null);
+                            }}
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            >
+                              <path d="M12 20h9" />
+                              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                          </button>
+                        </div>
+                        <p className="instruction mt-1">{question.prompt}</p>
+                        <p className="instruction mt-2 text-[var(--scarlet-primary)]">
+                          {String(surveyAnswers[question.id] ?? "UNANSWERED")}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               ) : (
-                <>
-                  <div className="mb-4 flex items-center justify-between">
-                    <button
-                      type="button"
-                      className="instruction underline underline-offset-4"
-                      onClick={() => {
-                        if (surveyIndex === 0) {
-                          setStage("IDENTITY");
-                          return;
-                        }
-                        setSurveyIndex((prev) => Math.max(0, prev - 1));
-                      }}
-                    >
-                      BACK
-                    </button>
-                    <span className="meta">
-                      {surveyIndex + 1}/{surveyQuestions.length}
-                    </span>
-                  </div>
+                <div
+                  style={
+                    surveyQuestionMinHeight > 0
+                      ? { minHeight: `${surveyQuestionMinHeight}px` }
+                      : undefined
+                  }
+                >
                   <p className="instruction">{currentQuestion.prompt}</p>
-                  <div className="mt-4 grid gap-3">
-                    {currentQuestion.options.map((option) => {
-                      const active = selectedOption === option;
-                      return (
-                        <button
-                          key={option}
-                          onClick={() => setSelectedOption(option)}
-                          className={`w-full rounded-lg border px-4 py-3 text-sm transition ${
-                            active
-                              ? "border-[var(--scarlet-primary)] text-[var(--scarlet-primary)]"
-                              : "border-white/10 text-[var(--white-primary)] hover:border-white/30"
-                          }`}
-                        >
-                          {option}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {surveySubmitError ? (
-                    <p className="instruction mt-4 text-[var(--scarlet-primary)]">
-                      {surveySubmitError}
-                    </p>
-                  ) : null}
-                </>
+                  {currentQuestion.type === "likert" ? (
+                    <div className="mt-4 flex items-center justify-between gap-2 sm:gap-3">
+                      {currentQuestion.options.map((option) => {
+                        const active = selectedOption === option;
+                        return (
+                          <button
+                            key={`${currentQuestion.id}-${option}`}
+                            type="button"
+                            onClick={() => setSelectedOption(option)}
+                            aria-label={`Select ${option}`}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border text-sm font-semibold transition sm:h-11 sm:w-11 ${
+                              active
+                                ? "border-[var(--scarlet-primary)] text-[var(--scarlet-primary)]"
+                                : "border-white/10 text-[var(--white-primary)] hover:border-white/30"
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="mt-4 grid gap-3">
+                      {currentQuestion.options.map((option) => {
+                        const active = selectedOption === option;
+                        return (
+                          <button
+                            key={`${currentQuestion.id}-${option}`}
+                            onClick={() => setSelectedOption(option)}
+                            className={`w-full rounded-lg border px-4 py-3 text-sm transition ${
+                              active
+                                ? "border-[var(--scarlet-primary)] text-[var(--scarlet-primary)]"
+                                : "border-white/10 text-[var(--white-primary)] hover:border-white/30"
+                            }`}
+                          >
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
+              {surveySubmitError ? (
+                <p className="instruction mt-4 text-[var(--scarlet-primary)]">
+                  {surveySubmitError}
+                </p>
+              ) : null}
             </StageCard>
             <StageAction
               label={
                 isSubmittingSurvey
                   ? "SUBMITTING"
-                  : surveyIndex >= surveyQuestions.length - 1
+                  : isSurveyReview
                     ? "SUBMIT RESPONSES"
+                    : surveyIndex >= surveyQuestions.length - 1
+                      ? "REVIEW ALL ANSWERS"
                     : "CONTINUE"
               }
-              disabled={!selectedOption || isSubmittingSurvey}
+              disabled={isSubmittingSurvey || (!isSurveyReview && !selectedOption)}
               onClick={() => {
                 if (isSubmittingSurvey) return;
+                if (isSurveyReview) {
+                  void handleSurveySubmit(surveyAnswers);
+                  return;
+                }
                 if (!selectedOption) return;
                 const isLast = surveyIndex >= surveyQuestions.length - 1;
                 if (isLast) {
-                  void handleSurveySubmit();
+                  setSurveyAnswers((prev) => ({
+                    ...prev,
+                    [currentQuestion.id]: selectedOption,
+                  }));
+                  setSurveyIndex(surveyQuestions.length);
+                  setSelectedOption(null);
                   return;
                 }
                 setSurveyAnswers((prev) => ({
@@ -1071,39 +1161,6 @@ export default function Home() {
                 setSelectedOption(null);
               }}
             />
-          </StageShell>
-        )}
-
-        {stage === "WAITING_INITIAL" && (
-          <StageShell>
-            <StageStatement
-              eyebrow="STATUS"
-              title="INITIAL MATCH IN PROGRESS"
-              subtitle="RESULTS RELEASE ON FIRST MATCH CLOCK."
-            />
-            <StageCard>
-              {showClosedIntakeNotice ? (
-                <p className="instruction text-[var(--scarlet-primary)]">
-                  INTAKE CLOSED FOR CURRENT RUN.
-                </p>
-              ) : (
-                <p className="instruction">
-                  MATCH ENGINE IS PROCESSING VERIFIED RESPONSES.
-                </p>
-              )}
-              {serverPhase === "SURVEY" && hasCompletedSurvey ? (
-                <button
-                  type="button"
-                  className="instruction mt-4 underline underline-offset-4"
-                  onClick={() => {
-                    setSurveyIndex(0);
-                    setStage("SURVEY");
-                  }}
-                >
-                  EDIT RESPONSES
-                </button>
-              ) : null}
-            </StageCard>
           </StageShell>
         )}
 

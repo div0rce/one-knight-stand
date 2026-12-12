@@ -1,22 +1,33 @@
 # One Knight Stand
 
-Deterministic, Rutgers-only matching system with OTP auth, phase-gated intake, auditable final match materialization, and run-scoped reveal.
+A Rutgers-only matching app: students sign in with a one-time code sent to their Rutgers email, answer a 36-question survey, confirm, and get one match revealed on a schedule.
 
-This repo is engineered as an event system, not a social feed:
-- strict state transitions
-- explicit run IDs
-- idempotent admin operations
-- durable audit trail
+**The hard part.** A match run happens once and has to be explainable afterward. Every step is gated by a server-side phase derived from a schedule, matching is deterministic (same participants in, same pairs out), a lock row prevents a run from executing twice, and sensitive actions are written to an audit table.
 
-## System Snapshot
+## Highlights
 
-- Framework: `Next.js 14` (App Router)
-- Data store: `Turso (libsql)` via `@libsql/client` + `drizzle-orm/libsql`
-- Ephemeral controls: `Redis` (OTP + rate limits)
-- Auth: OTP + signed session cookie
-- Matching: deterministic greedy algorithm with stable tie-breaks
+- **OTP auth that does not leak accounts.** The send endpoint returns `200 { ok: true }` for valid and invalid emails alike; verification is rate limited and fails closed with `503` when Redis is down. Sessions are HMAC-signed cookies.
+- **Deterministic matching.** A greedy algorithm processes the participants with the fewest compatible candidates first, ranks partners by survey similarity, and breaks ties lexically. Each run stores a SHA-256 hash of its sorted participant list.
+- **Run-scoped, idempotent admin operations.** Materialize, reset, and run-report endpoints keyed by an explicit run ID, with reset limited to stale incomplete runs.
+- **Small and readable.** 12 API routes, 5 tables (Drizzle on Turso/libSQL), about 3,000 lines of TypeScript in `src/lib` and `src/app/api`.
 
-## Core Guarantees
+## Flow
+
+```mermaid
+flowchart LR
+  S["SURVEY<br/>OTP sign-in, intake"] --> W1["WAITING_INITIAL"]
+  W1 --> C["CONFIRMING<br/>idempotent confirm"]
+  C --> W2["WAITING_FINAL<br/>admin materializes run"]
+  W2 --> R["REVEALED_FINAL<br/>match reveal"]
+```
+
+Stack: Next.js 14 (App Router), TypeScript, Turso (libSQL) via Drizzle ORM, Redis for OTP state and rate limits, Nodemailer.
+
+## Status
+
+Built in February 2026 and not developed since. The full flow is implemented in code, but there are no automated tests and no CI, the go-live checklist in [`docs/m3-prod-ready-gate.md`](docs/m3-prod-ready-gate.md) is not recorded as passed, and no match run with real students is recorded in this repository. Treat it as a complete prototype, not a running service.
+
+## Behavior contracts
 
 - OTP send endpoint is non-enumerable (`200 { ok: true }`) across valid/invalid emails.
 - OTP verification fails closed (`503`) when Redis is unavailable.
@@ -90,7 +101,9 @@ npm run db:migrate
 npm run dev
 ```
 
-## Quality Gates
+## Checks
+
+There is no test suite. The available checks are a typecheck and lint:
 
 ```bash
 npx tsc --noEmit
@@ -104,10 +117,11 @@ npm run lint
 - Operations Runbook: `docs/OPERATIONS.md`
 - Security Model: `docs/SECURITY.md`
 - M3 Prod Gate: `docs/m3-prod-ready-gate.md`
-- GitHub About copy/template: `docs/GITHUB_ABOUT.md`
 
-## Deployment Notes
+## Deployment notes
 
-This system is production-ready for single-run operation when Redis + Turso are correctly configured and the M3 gate is passed.
+Designed for a single match run on Vercel with Turso and Redis. Before any real use, work through the checklist in [`docs/m3-prod-ready-gate.md`](docs/m3-prod-ready-gate.md).
 
-Before declaring production ready, run the mandatory checklist in `docs/m3-prod-ready-gate.md`.
+---
+
+Built by Moustafa Nasr · [github.com/div0rce](https://github.com/div0rce) · [linkedin.com/in/mn801](https://www.linkedin.com/in/mn801)

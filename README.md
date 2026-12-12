@@ -27,7 +27,7 @@ Stack: Next.js 14 (App Router), TypeScript, Turso (libSQL) via Drizzle ORM, Redi
 
 Built in February 2026 and not developed since. The full flow is implemented in code and is not deployed anywhere. The matching module (`src/lib/matching.ts`) has a unit test suite and CI runs lint, typecheck, and tests; the API routes, auth, and database code have no automated tests. The go-live checklist in [`docs/m3-prod-ready-gate.md`](docs/m3-prod-ready-gate.md) is not recorded as passed, and no match run with real students is recorded in this repository. Treat it as a complete prototype, not a running service.
 
-Known issue: the docs describe partner selection as "highest-ranked by similarity", but the current code sorts candidates best-first and then takes the last one, so it pairs each participant with the least similar compatible candidate. The test suite records this as an expected failure (`it.fails`) instead of hiding it. Eligibility, uniqueness, and determinism are not affected.
+Partner selection follows the documented contract: among compatible candidates, each participant is paired with the most similar one, with ties broken by fewer options and then by email. Algorithm version `v3-greedy-most-similar`; v2 picked the least similar candidate by mistake.
 
 ## Behavior contracts
 

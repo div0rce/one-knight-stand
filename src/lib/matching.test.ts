@@ -292,12 +292,10 @@ describe("pairParticipants: determinism", () => {
 });
 
 describe("pairParticipants: partner selection", () => {
-  // docs/ARCHITECTURE.md says "Partner selection: highest-ranked by similarity".
-  // As of this commit the code picks the LEAST similar available candidate:
-  // the candidate list is sorted best-first and then `.at(-1)` takes the last entry.
-  // `it.fails` passes while that mismatch exists and starts failing once the
-  // selection is fixed, at which point this should become a plain `it`.
-  it.fails("picks the most similar compatible candidate (documented contract, currently not met)", () => {
+  // docs/ARCHITECTURE.md: "Partner selection: highest-ranked by similarity".
+  // v2 sorted best-first and then took the last entry, so it picked the LEAST
+  // similar candidate. This test failed on v2 and guards the v3 fix.
+  it("picks the most similar compatible candidate", () => {
     const a = person("a@rutgers.edu", { surveyAnswers: answers("A") });
     const different = person("b@rutgers.edu", { surveyAnswers: answers("B") });
     const identical = person("c@rutgers.edu", { surveyAnswers: answers("A") });
@@ -305,6 +303,13 @@ describe("pairParticipants: partner selection", () => {
       "a@rutgers.edu",
       "c@rutgers.edu",
     ]);
+  });
+
+  it("on equal similarity, picks the candidate with fewer options, then the lexically first email", () => {
+    const a = person("a@rutgers.edu", { surveyAnswers: answers("A") });
+    const b = person("b@rutgers.edu", { surveyAnswers: answers("A") });
+    const c = person("c@rutgers.edu", { surveyAnswers: answers("A") });
+    expect(pairParticipants([c, b, a])[0]).toEqual(["a@rutgers.edu", "b@rutgers.edu"]);
   });
 
   it("selection is a pure function of survey answers (same answers in, same partner out)", () => {
@@ -431,6 +436,6 @@ describe("buildParticipantHash", () => {
 
 describe("algorithm version", () => {
   it("is pinned, so a behavior change has to bump it deliberately", () => {
-    expect(MATCHING_ALGORITHM_VERSION).toBe("v2-greedy-deterministic");
+    expect(MATCHING_ALGORITHM_VERSION).toBe("v3-greedy-most-similar");
   });
 });

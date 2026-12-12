@@ -9,7 +9,7 @@ import {
   normalizeRelationshipGoal,
 } from "@/lib/relationship-goals";
 
-export const MATCHING_ALGORITHM_VERSION = "v2-greedy-deterministic";
+export const MATCHING_ALGORITHM_VERSION = "v3-greedy-most-similar";
 
 const SURVEY_QUESTION_COUNT = SURVEY_QUESTION_IDS.length;
 const LIKERT_MIN = 1;
@@ -229,8 +229,9 @@ export function pairParticipants(participants: Participant[]) {
       return left.localeCompare(right);
     });
 
-    // Highest-ranked candidate is last because availableCandidates is sorted ascending.
-    const partner = availableCandidates.at(-1);
+    // availableCandidates is sorted best-first: highest similarity, then the
+    // candidate with the fewest options, then lexical email order.
+    const partner = availableCandidates.at(0);
     if (!partner) continue;
     unmatched.delete(email);
     unmatched.delete(partner);

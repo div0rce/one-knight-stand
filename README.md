@@ -7,7 +7,7 @@ A Rutgers-only matching app: students sign in with a one-time code sent to their
 ## Highlights
 
 - **OTP auth that does not leak accounts.** The send endpoint returns `200 { ok: true }` for valid and invalid emails alike; verification is rate limited and fails closed with `503` when Redis is down. Sessions are HMAC-signed cookies.
-- **Deterministic matching.** A greedy algorithm processes the participants with the fewest compatible candidates first, ranks partners by survey similarity, and breaks ties lexically. Each run stores a SHA-256 hash of its sorted participant list.
+- **Deterministic matching.** A greedy algorithm processes the participants with the fewest compatible candidates first, ranks partners by survey similarity, and breaks ties lexically. Each run stores a SHA-256 hash of its sorted participant list. Covered by a 38-test unit suite (see the known issue under Status).
 - **Run-scoped, idempotent admin operations.** Materialize, reset, and run-report endpoints keyed by an explicit run ID, with reset limited to stale incomplete runs.
 - **Small and readable.** 12 API routes, 5 tables (Drizzle on Turso/libSQL), about 3,000 lines of TypeScript in `src/lib` and `src/app/api`.
 
@@ -25,7 +25,9 @@ Stack: Next.js 14 (App Router), TypeScript, Turso (libSQL) via Drizzle ORM, Redi
 
 ## Status
 
-Built in February 2026 and not developed since. The full flow is implemented in code, but there are no automated tests and no CI, the go-live checklist in [`docs/m3-prod-ready-gate.md`](docs/m3-prod-ready-gate.md) is not recorded as passed, and no match run with real students is recorded in this repository. Treat it as a complete prototype, not a running service.
+Built in February 2026 and not developed since. The full flow is implemented in code and is not deployed anywhere. The matching module (`src/lib/matching.ts`) has a unit test suite and CI runs lint, typecheck, and tests; the API routes, auth, and database code have no automated tests. The go-live checklist in [`docs/m3-prod-ready-gate.md`](docs/m3-prod-ready-gate.md) is not recorded as passed, and no match run with real students is recorded in this repository. Treat it as a complete prototype, not a running service.
+
+Known issue: the docs describe partner selection as "highest-ranked by similarity", but the current code sorts candidates best-first and then takes the last one, so it pairs each participant with the least similar compatible candidate. The test suite records this as an expected failure (`it.fails`) instead of hiding it. Eligibility, uniqueness, and determinism are not affected.
 
 ## Behavior contracts
 
@@ -103,12 +105,22 @@ npm run dev
 
 ## Checks
 
-There is no test suite. The available checks are a typecheck and lint:
-
 ```bash
-npx tsc --noEmit
 npm run lint
+npm run typecheck
+npm test
 ```
+
+`npm test` runs 38 Vitest unit tests in `src/lib/matching.test.ts`. They cover the pure matching module only:
+
+- Determinism: same participants give the same pairs in the same order, for any input order (10 seeded 60-person populations, reversed and shuffled).
+- Structure: no self-matches, each participant matched at most once, no two leftover participants are compatible.
+- Eligibility: pairs need mutual gender interest and the same relationship goal; `toParticipant` drops unconfirmed rows, other survey versions, unknown gender or goal, and incomplete or malformed answers.
+- Audit hash: SHA-256 of the sorted emails, independent of input order.
+
+Not tested: API routes, OTP and session auth, rate limiting, the run lock, and anything that touches Turso or Redis.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same three commands on every push and pull request, on Node 20.
 
 ## Documentation Index
 
